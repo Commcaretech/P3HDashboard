@@ -179,17 +179,24 @@ test("grant follow-up frequency options are labelled in days", () => {
   assert.match(scheme?.hint ?? "", /Silver Support Scheme \(SSS\)/);
 });
 
-test("grant statuses each get a colour, and Receiving / Received / Completed differ", () => {
+test("grant statuses each get a colour, and Receiving / Completed differ", () => {
   assert.equal(grantStatusTone("Receiving"), "info");
-  assert.equal(grantStatusTone("Received"), "accent");
   assert.equal(grantStatusTone("Completed"), "success");
-  const tones = new Set([
-    grantStatusTone("Receiving"),
-    grantStatusTone("Received"),
-    grantStatusTone("Completed"),
-  ]);
-  assert.equal(tones.size, 3);
+  assert.notEqual(grantStatusTone("Receiving"), grantStatusTone("Completed"));
+  assert.ok(!(grantStatuses as readonly string[]).includes("Received"));
   for (const status of grantStatuses)
-    assert.match(grantStatusTone(status), /^(success|warning|danger|info|neutral|accent)$/);
+    assert.match(
+      grantStatusTone(status),
+      /^(success|warning|danger|info|neutral)$/,
+    );
   assert.equal(grantStatusTone("Something unknown"), "neutral");
+  // The grant form can no longer offer "Received" as a status.
+  const fields = grantFields({
+    people: [],
+    grants: [],
+    staff: [],
+  } as unknown as Data);
+  const status = fields.find((f) => f.key === "status");
+  assert.ok(status?.options?.every((o) => o.value !== "Received"));
+  assert.ok(status?.options?.some((o) => o.value === "Completed"));
 });

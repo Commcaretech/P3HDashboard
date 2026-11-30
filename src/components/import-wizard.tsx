@@ -439,8 +439,8 @@ export default function ImportWizard({
               }))}
           />
           <p>
-            Confirming import also adds recognised Receiving, Received and
-            Completed support from member remarks to Grants &amp; Support.
+            Confirming import also adds recognised Receiving and Completed
+            support from member remarks to Grants &amp; Support.
             Existing schemes are skipped; original text is retained and dates
             and amounts require staff review. Rows are saved in batches of{" "}
             {IMPORT_COMMIT_CHUNK_SIZE}, so a large file uploads all at once
