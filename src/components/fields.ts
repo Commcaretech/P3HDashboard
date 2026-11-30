@@ -330,12 +330,12 @@ export function alertFields(d: Data): Field[] {
 }
 export const userFields: Field[] = [
   { key: "name", label: "Staff name", required: true },
+  { key: "email", label: "Email", required: true },
   { key: "username", label: "Username", required: true },
   {
     key: "password",
-    label: "Initial password (at least 12 characters)",
+    label: "Initial password (optional — uses the default password if blank)",
     type: "password",
-    required: true,
   },
   { key: "role", label: "Role", type: "select", options: opts(roles) },
   {

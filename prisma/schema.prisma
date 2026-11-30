@@ -10,6 +10,7 @@ model User {
  username String @unique
  name String
  passwordHash String
+ passwordChangeRequired Boolean @default(false)
  role String @default("Staff")
  active Boolean @default(true)
  email String? @unique
@@ -29,6 +30,10 @@ model UserCentre {
  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
  @@id([userId,centre])
  @@index([centre])
+}
+model AppSetting {
+ key String @id
+ value String
 }
 model Session {
  id String @id

@@ -5,9 +5,10 @@ import { db } from "@/lib/db";
 import {
   currentUser,
   hashPassword,
-  verifyPassword,
   startSession,
   tokenHash,
+  attemptLogin,
+  changeUserPassword,
 } from "@/lib/auth";
 import { checkOrigin, errorResponse } from "@/lib/http";
 import { permissionKey, privateHeaders } from "@/lib/permission-key";
@@ -23,6 +24,7 @@ export async function GET() {
               name: user.name,
               role: user.role,
               accessKey: permissionKey(user),
+              passwordChangeRequired: user.passwordChangeRequired,
             }
           : null,
         setup: user ? false : (await db.user.count()) === 0,
@@ -50,9 +52,13 @@ export async function POST(req: NextRequest) {
     checkOrigin(req);
     const v = z
       .object({
-        action: z.enum(["login", "setup", "logout"]),
+        action: z.enum(["login", "setup", "logout", "changePassword"]),
         username: z.string().trim().max(80).default(""),
+        identifier: z.string().trim().max(200).default(""),
         password: z.string().max(128).default(""),
+        currentPassword: z.string().max(128).default(""),
+        newPassword: z.string().max(128).default(""),
+        confirmPassword: z.string().max(128).default(""),
         name: z.string().trim().max(100).default(""),
         setupToken: z.string().max(256).default(""),
       })
@@ -90,35 +96,25 @@ export async function POST(req: NextRequest) {
         },
         { isolationLevel: "Serializable" },
       );
+    } else if (v.action === "changePassword") {
+      const me = await currentUser();
+      if (!me) throw new Error("Please sign in.");
+      const token = (await cookies()).get("p3h-session")?.value;
+      await changeUserPassword(me.id, {
+        currentPassword: v.currentPassword,
+        newPassword: v.newPassword,
+        confirmPassword: v.confirmPassword,
+        currentSessionId: token ? tokenHash(token) : undefined,
+      });
+      return NextResponse.json({ ok: true, passwordChangeRequired: false });
     } else {
-      const username = v.username.toLowerCase();
-      const attempt = await db.loginAttempt.findUnique({ where: { username } });
-      if (attempt?.lockedUntil && attempt.lockedUntil > new Date())
-        throw new Error("Too many attempts. Try again in 15 minutes.");
-      user = await db.user.findUnique({ where: { username } });
-      if (!user?.active || !verifyPassword(v.password, user.passwordHash)) {
-        const failures =
-          (attempt?.lockedUntil && attempt.lockedUntil < new Date()
-            ? 0
-            : (attempt?.failures ?? 0)) + 1;
-        await db.loginAttempt.upsert({
-          where: { username },
-          create: {
-            username,
-            failures,
-            lockedUntil: failures >= 5 ? new Date(Date.now() + 900000) : null,
-          },
-          update: {
-            failures,
-            lockedUntil: failures >= 5 ? new Date(Date.now() + 900000) : null,
-          },
-        });
-        throw new Error("Username or password is incorrect.");
-      }
-      await db.loginAttempt.deleteMany({ where: { username } });
+      user = await attemptLogin(v.identifier, v.password);
     }
     await startSession(user.id);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      passwordChangeRequired: user.passwordChangeRequired,
+    });
   } catch (e) {
     return errorResponse(e);
   }

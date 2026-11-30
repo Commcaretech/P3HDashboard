@@ -20,6 +20,84 @@ export function verifyPassword(password: string, hash: string) {
 }
 export const tokenHash = (s: string) =>
   createHash("sha256").update(s).digest("hex");
+export const normalizeIdentifier = (identifier: string) =>
+  identifier.trim().toLowerCase();
+// Staff sign in with the email address on their account, or their username.
+// An identifier containing "@" is tried as an email first, then as a
+// username; anything else is tried as a username first, then as an email.
+export async function findUserByIdentifier(identifier: string) {
+  const id = normalizeIdentifier(identifier);
+  if (!id) return null;
+  if (id.includes("@"))
+    return (
+      (await db.user.findUnique({ where: { email: id } })) ??
+      (await db.user.findUnique({ where: { username: id } }))
+    );
+  return (
+    (await db.user.findUnique({ where: { username: id } })) ??
+    (await db.user.findUnique({ where: { email: id } }))
+  );
+}
+export async function attemptLogin(identifier: string, password: string) {
+  const id = normalizeIdentifier(identifier);
+  const attempt = await db.loginAttempt.findUnique({ where: { username: id } });
+  if (attempt?.lockedUntil && attempt.lockedUntil > new Date())
+    throw new Error("Too many attempts. Try again in 15 minutes.");
+  const user = await findUserByIdentifier(id);
+  if (!user?.active || !verifyPassword(password, user.passwordHash)) {
+    const failures =
+      (attempt?.lockedUntil && attempt.lockedUntil < new Date()
+        ? 0
+        : (attempt?.failures ?? 0)) + 1;
+    await db.loginAttempt.upsert({
+      where: { username: id },
+      create: {
+        username: id,
+        failures,
+        lockedUntil: failures >= 5 ? new Date(Date.now() + 900000) : null,
+      },
+      update: {
+        failures,
+        lockedUntil: failures >= 5 ? new Date(Date.now() + 900000) : null,
+      },
+    });
+    throw new Error("Username or password is incorrect.");
+  }
+  await db.loginAttempt.deleteMany({ where: { username: id } });
+  return user;
+}
+export async function changeUserPassword(
+  userId: string,
+  opts: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword?: string;
+    currentSessionId?: string;
+  },
+) {
+  if (
+    opts.confirmPassword !== undefined &&
+    opts.confirmPassword !== opts.newPassword
+  )
+    throw new Error("New passwords do not match.");
+  if (opts.newPassword.length < 12)
+    throw new Error("Use at least 12 characters for the new password.");
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!user.active || !verifyPassword(opts.currentPassword, user.passwordHash))
+    throw new Error("Your current password is incorrect.");
+  await db.user.update({
+    where: { id: userId },
+    data: {
+      passwordHash: hashPassword(opts.newPassword),
+      passwordChangeRequired: false,
+    },
+  });
+  if (opts.currentSessionId)
+    await db.session.deleteMany({
+      where: { userId, id: { not: opts.currentSessionId } },
+    });
+  return true;
+}
 export async function currentUser() {
   const token = (await cookies()).get("p3h-session")?.value;
   if (!token) return null;

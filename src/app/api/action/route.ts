@@ -19,6 +19,10 @@ import { mobilityCompatible } from "@/lib/matching";
 import { calculateFollowUp, closedGrant } from "@/lib/follow-up";
 import { completeFollowUp } from "@/lib/follow-up-service";
 import { completeCheckInAlert, recordCheckIn } from "@/lib/checkin";
+import {
+  assertStaffIdentifiersAvailable,
+  createStaffAccount,
+} from "@/lib/staff";
 const extraResolutionOpen = (data: Record<string, unknown>) =>
   data.resolution === "Open";
 export async function POST(req: NextRequest) {
@@ -89,11 +93,19 @@ export async function POST(req: NextRequest) {
               throw new Error(
                 "Use at least 12 characters for the new password.",
               );
+            const email = v.email.trim().toLowerCase() || null;
+            if (email)
+              await assertStaffIdentifiersAvailable(
+                tx,
+                email,
+                undefined,
+                old.id,
+              );
             await tx.user.update({
               where: { id: old.id },
               data: {
                 ...(v.name ? { name: v.name } : {}),
-                email: v.email.trim().toLowerCase() || null,
+                email,
                 emailNotifications: v.emailNotifications === "Enabled",
                 recipientBirthdays: v.recipientBirthdays === "Enabled",
                 active: v.active === "Active",
@@ -729,57 +741,8 @@ export async function POST(req: NextRequest) {
             );
             return { id: saved.id };
           }
-          if (b.action === "user") {
-            const v = z
-              .object({
-                username: z.string().trim().min(3).max(80),
-                name: z.string().trim().min(1).max(100),
-                password: z.string().min(12).max(128),
-                role: z.enum(roles),
-                allCentres: z
-                  .enum(["All centres", "Selected centres"])
-                  .default("Selected centres"),
-                centres: z.string().max(2000).default(""),
-              })
-              .parse(b.data);
-            const centres = [
-              ...new Set(
-                v.centres
-                  .split(/[,;\n]/)
-                  .map((c) => c.trim())
-                  .filter(Boolean),
-              ),
-            ];
-            if (
-              v.role !== "Admin" &&
-              v.allCentres === "Selected centres" &&
-              !centres.length
-            )
-              throw new Error("Choose at least one centre.");
-            const user = await tx.user.create({
-              data: {
-                username: v.username.toLowerCase(),
-                name: v.name,
-                passwordHash: hashPassword(v.password),
-                role: v.role,
-                allCentres:
-                  v.role === "Admin" || v.allCentres === "All centres",
-                allowedCentres: {
-                  create: centres.map((centre) => ({ centre })),
-                },
-              },
-            });
-            await audit(
-              tx,
-              u.id,
-              "Staff account created",
-              "User",
-              user.id,
-              null,
-              { name: v.name, role: v.role },
-            );
-            return { id: user.id };
-          }
+          if (b.action === "user")
+            return createStaffAccount(tx, u.id, b.data);
           throw new Error("Unsupported action");
         };
         const saved = await mutate();

@@ -6,6 +6,8 @@ const NotificationSettings = dynamic(() => import("./notification-settings"), {
     </p>
   ),
 });
+import ChangePasswordForm from "./change-password";
+import DefaultPasswordSettings from "./default-password-settings";
 import MyWork from "./my-work";
 import GlobalSearch from "./global-search";
 const SearchPage = dynamic(() => import("./searchpage"), {
@@ -136,7 +138,13 @@ const nav = [
   ["trash", "Trash", History],
   ["settings", "Settings", Settings],
 ] as const;
-type User = { id: string; name: string; role: string; accessKey: string };
+type User = {
+  id: string;
+  name: string;
+  role: string;
+  accessKey: string;
+  passwordChangeRequired: boolean;
+};
 export default function DashboardApp({
   children,
 }: {
@@ -318,8 +326,15 @@ export default function DashboardApp({
     };
   }, [authenticate, endSession]);
   useEffect(() => {
-    if (auth?.user?.id) void Promise.resolve().then(() => load());
-  }, [requestedKey, auth?.user?.id, auth?.user?.accessKey, load]);
+    if (auth?.user?.id && !auth.user.passwordChangeRequired)
+      void Promise.resolve().then(() => load());
+  }, [
+    requestedKey,
+    auth?.user?.id,
+    auth?.user?.accessKey,
+    auth?.user?.passwordChangeRequired,
+    load,
+  ]);
   useEffect(() => {
     if (!auth?.user?.id) return;
     const verify = () => {
@@ -484,6 +499,18 @@ export default function DashboardApp({
         hosted={auth.hosted}
         onDone={authenticate}
       />
+    );
+  if (auth.user.passwordChangeRequired)
+    return (
+      <main className="login">
+        <div className="login-brand">P3H</div>
+        <h1>Choose your own password</h1>
+        <p>
+          Your account was created with the default password. Set your own
+          password to continue — the workspace stays locked until then.
+        </p>
+        <ChangePasswordForm onDone={authenticate} />
+      </main>
     );
   const u = auth.user,
     write = can(u.role, "write");
@@ -1106,6 +1133,15 @@ export default function DashboardApp({
                     {can(u.role, "admin") && (
                       <NotificationSettings staff={data.staff} />
                     )}
+                    {can(u.role, "admin") && <DefaultPasswordSettings />}
+                    <section className="panel">
+                      <h2>Change my password</h2>
+                      <p>
+                        Choose a new password for your own account. Changing
+                        it signs you out on your other devices, but not here.
+                      </p>
+                      <ChangePasswordForm onDone={authenticate} />
+                    </section>
                     <h2>Staff accounts</h2>
                     <p>
                       Sessions last 8 hours. Admin manages accounts; Manager can
