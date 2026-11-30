@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Alert } from "@/lib/types";
 import { closedGrant } from "@/lib/follow-up";
 import { Bell, CalendarDays, AlertTriangle, Cake } from "lucide-react";
-import { alertDue, alertGroup, alertGroups } from "@/lib/workflow";
+import { alertDue, alertGroup, alertGroupCounts, alertGroups } from "@/lib/workflow";
 import Link from "next/link";
 import { Data, label, day } from "@/lib/types";
 import { birthday, today } from "@/lib/domain";
@@ -50,6 +50,8 @@ export default function Overview({
         p.dob &&
         birthday(new Date(p.dob), today()).days <= 30,
     );
+  // Same shared overdue / due-today definition as the Dashboard totals.
+  const groupCounts = alertGroupCounts(pending, alertGroup);
   const cards = [
     ["Survey responses", totals?.surveyResponses ?? 0, "/surveys"],
     [
@@ -146,23 +148,18 @@ export default function Overview({
           },
           {
             name: "Tasks Due Today",
-            n:
-              totals?.today ??
-              pending.filter((a) => alertGroup(a) === "Today").length,
+            n: totals?.today ?? groupCounts.Today,
             detail: "Actions scheduled today",
             href: "/alerts?time=Today",
             Icon: CalendarDays,
           },
           {
             name: "Overdue Follow-ups",
-            n:
-              totals?.overdue ??
-              pending.filter(
-                (a) =>
-                  a.type.startsWith("Grant") && alertGroup(a) === "Overdue",
-              ).length,
+            // Same shared definition as the Dashboard totals: every pending
+            // alert type, not grant alerts only.
+            n: totals?.overdue ?? groupCounts.Overdue,
             detail: "Follow up as soon as possible",
-            href: "/alerts?time=Overdue&type=Grant",
+            href: "/alerts?time=Overdue",
             Icon: AlertTriangle,
           },
           {
@@ -214,6 +211,11 @@ export default function Overview({
           <h2>My Tasks Today</h2>
           <Link href="/alerts">View all alerts →</Link>
         </div>
+        <p className="muted">
+          {manager
+            ? "All outstanding alerts in your centres."
+            : "Alerts assigned to you, or unassigned alerts on cases assigned to you."}
+        </p>
         {!pending.length && (
           <p className="empty">
             No outstanding alerts. Your team is up to date.
@@ -318,10 +320,7 @@ export default function Overview({
               d.dashboardSummary?.charts?.overdueStaff ??
               count(
                 pending
-                  .filter(
-                    (a) =>
-                      a.type.startsWith("Grant") && alertGroup(a) === "Overdue",
-                  )
+                  .filter((a) => alertGroup(a) === "Overdue")
                   .map((a) => a.assigned?.name ?? "Unassigned"),
               )
             }

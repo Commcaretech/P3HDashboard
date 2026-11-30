@@ -24,6 +24,7 @@ const {
   surveyCandidates,
   listSurveys,
   surveyHistory,
+  surveyOverview,
   exportSurveys,
   manageSurveyAlias,
   surveyStatistics,
@@ -439,6 +440,44 @@ test("statistics pair verified identities, separate samples, exclude incompatibl
   ]);
   assert.equal(conflict.phaseConflicts, 1);
   assert.equal(conflict.paired.overall.n, 0);
+});
+test("survey overview counts manual profile ZBI assessments separately from survey ZBI", async () => {
+  // The profile's manual ZBI is the full ZBI (0–88); the survey ZBI is
+  // the six-item ZBI (0–24). They must never be averaged together, so the
+  // overview reports the manual assessments as their own figure.
+  const staff = await actor("Staff", "Centre A");
+  const before = await surveyOverview(staff, {});
+  const withManual = await caregiver("Centre A");
+  const outsideScope = await caregiver("Centre B");
+  await db.assessment.create({
+    data: {
+      personId: withManual.id,
+      type: "ZBI",
+      value: 28,
+      assessedAt: new Date("2026-06-06"),
+    },
+  });
+  // A second assessment for the same caregiver must not double-count.
+  await db.assessment.create({
+    data: {
+      personId: withManual.id,
+      type: "ZBI",
+      value: 30,
+      assessedAt: new Date("2026-11-01"),
+    },
+  });
+  await db.assessment.create({
+    data: {
+      personId: outsideScope.id,
+      type: "ZBI",
+      value: 20,
+      assessedAt: new Date("2026-06-06"),
+    },
+  });
+  const after = await surveyOverview(staff, {});
+  assert.equal(after.manualZbiCaregivers, before.manualZbiCaregivers + 1);
+  // The manual assessment does not inflate the survey ZBI average.
+  assert.equal(after.means.zbi.n, before.means.zbi.n);
 });
 test("outcome exports include all filtered linked rows, extended columns and a sensitive-export audit", async () => {
   const manager = await actor("Manager"),

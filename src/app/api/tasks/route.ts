@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { alertScope, personScope } from "@/lib/access";
 import { privateHeaders } from "@/lib/permission-key";
 import { personOptionSelect } from "@/lib/workspace-data";
-import { alertGroup } from "@/lib/workflow";
+import { alertGroup, alertGroupCounts } from "@/lib/workflow";
 import { errorResponse } from "@/lib/http";
 export async function GET(req: NextRequest) {
   try {
@@ -116,18 +116,9 @@ export async function GET(req: NextRequest) {
         total,
         page,
         size,
-        counts: {
-          Overdue: all.filter(
-            (a) => a.status === "Pending" && group(a) === "Overdue",
-          ).length,
-          Today: all.filter(
-            (a) => a.status === "Pending" && group(a) === "Today",
-          ).length,
-          Upcoming: all.filter(
-            (a) => a.status === "Pending" && group(a) === "Upcoming",
-          ).length,
-          Completed: all.filter((a) => a.status === "Completed").length,
-        },
+        // Same shared overdue / due-today definition as the Dashboard:
+        // pending alerts grouped by effective due date, across all types.
+        counts: alertGroupCounts(all, group),
       },
       { headers: privateHeaders(u) },
     );

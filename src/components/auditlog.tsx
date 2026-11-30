@@ -1,5 +1,6 @@
 "use client";
 import { useResource } from "./use-resource";
+import { formatSingaporeDateTime } from "@/lib/domain";
 import { Data } from "@/lib/types";
 import { Table } from "./ui";
 import { useFilters, FilterBar } from "./common";
@@ -43,6 +44,7 @@ export default function AuditLog({ d: baseData }: { d: Data }) {
         </p>
       )}
       <Table
+        loading={busy}
         server={{
           total: result?.total ?? 0,
           page: result?.page ?? 1,
@@ -56,7 +58,7 @@ export default function AuditLog({ d: baseData }: { d: Data }) {
           "Action",
           "Entity",
           "Staff",
-          "Timestamp",
+          "Timestamp (SGT)",
           "Summary",
           "Changes",
         ]}
@@ -70,7 +72,7 @@ export default function AuditLog({ d: baseData }: { d: Data }) {
             a.action,
             `${a.entityType} · ${a.entityId}`,
             a.user.name,
-            a.timestamp.replace("T", " ").slice(0, 19),
+            formatSingaporeDateTime(a.timestamp),
             a.changes.after && typeof a.changes.after === "object"
               ? Object.keys(a.changes.after)
                   .filter((k) => {
@@ -87,7 +89,7 @@ export default function AuditLog({ d: baseData }: { d: Data }) {
                   })
                   .join(", ") || "No field values changed"
               : a.action,
-            <details key="changes">
+            <details key="changes" className="changes-details">
               <summary>Review changed values</summary>
               <pre>{JSON.stringify(a.changes, null, 2)}</pre>
             </details>,

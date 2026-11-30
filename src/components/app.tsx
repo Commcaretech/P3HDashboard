@@ -1281,7 +1281,7 @@ export default function DashboardApp({
                     <h2>Data and backups</h2>
                     <p>
                       {auth.hosted ? (
-                        "Records are stored in hosted PostgreSQL. Follow the deployment guide for database exports and restore checks. The local SQLite backup command does not apply."
+                        "Records are stored in the hosted database. Backups are arranged by your administrator — do not use the local backup command, it only works with the local test database. Ask your administrator for a data export or a restore."
                       ) : (
                         <>
                           The database is stored in <code>data/p3h.db</code>.
@@ -1293,8 +1293,9 @@ export default function DashboardApp({
                       same access controls as the database.
                     </p>
                     <p>
-                      Follow the README for hosting, access controls and backup
-                      instructions.
+                      {auth.hosted
+                        ? "For a data export, a restore, or access changes, contact your administrator."
+                        : "Follow the README for hosting, access controls and backup instructions."}
                     </p>
                   </section>
                 )}

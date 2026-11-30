@@ -413,6 +413,15 @@ export default function Surveys({
                       ],
                     }))}
                   />
+                  <p className="muted">
+                    Manual ZBI assessments recorded on caregiver profiles
+                    (full ZBI, 0–88 scale):{" "}
+                    {data.manualZbiCaregivers === 1
+                      ? "1 caregiver"
+                      : `${data.manualZbiCaregivers} caregivers`}
+                    . These are separate from the six-item survey ZBI above
+                    and are not included in its average.
+                  </p>
                 </section>
                 <section className="panel">
                   <h3>Changes within the same caregivers</h3>

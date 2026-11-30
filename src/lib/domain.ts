@@ -246,8 +246,51 @@ const singaporeDate = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
+const singaporeDateTime = new Intl.DateTimeFormat("en-SG", {
+  timeZone: "Asia/Singapore",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
 export function today() {
   return singaporeDate.format(new Date());
+}
+// Timestamps render in Singapore time, never as raw UTC. The Audit Log
+// used to show the bare ISO string (04:53 UTC) next to a header dated in
+// local time — an eight-hour trap for staff reading it.
+export function formatSingaporeDateTime(
+  value: string | Date | null | undefined,
+): string {
+  if (!value) return "—";
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? "—" : singaporeDateTime.format(d);
+}
+// Full names of the support schemes staff record by code. No in-repo
+// source defines these; they are the official Singapore scheme names —
+// confirm with P3H staff before changing them.
+export const schemeFullNames: Record<string, string> = {
+  HCG: "Home Caregiving Grant",
+  SSS: "Silver Support Scheme",
+  EASE: "Enhancement for Active Seniors",
+  PioneerDAS: "Pioneer Generation Disability Assistance Scheme",
+};
+// "HCG" -> "HCG — Home Caregiving Grant". Anything else (including a name
+// already written in full) is returned unchanged.
+export function schemeLabel(name: string): string {
+  const trimmed = name.trim();
+  if (
+    Object.values(schemeFullNames).some(
+      (full) => full.toLowerCase() === trimmed.toLowerCase(),
+    )
+  )
+    return trimmed;
+  const key = Object.keys(schemeFullNames).find(
+    (k) => k.toLowerCase() === trimmed.toLowerCase(),
+  );
+  return key ? `${trimmed} — ${schemeFullNames[key]}` : name;
 }
 export function birthday(dob: Date, now: string) {
   const year = Number(now.slice(0, 4));

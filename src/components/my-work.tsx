@@ -67,6 +67,11 @@ export default function MyWork({
           </Link>
         ))}
       </div>
+      <p className="muted">
+        Tasks assigned to you — alerts assigned to you, or unassigned alerts
+        on cases assigned to you. For everything across the team, see{" "}
+        <Link href="/alerts">Alerts</Link>.
+      </p>
       <div className="review-views" aria-label="Task periods">
         {["All tasks", "Overdue", "Today", "Upcoming", "Completed"].map(
           (time) => (
@@ -102,6 +107,7 @@ export default function MyWork({
         </p>
       )}
       <Table
+        loading={busy}
         headers={[
           "Action",
           "Person",

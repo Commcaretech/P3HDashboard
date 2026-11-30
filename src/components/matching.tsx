@@ -177,6 +177,11 @@ export default function Matching({
           <button disabled={!subject} onClick={() => setRun(true)}>
             Find Recommendations
           </button>
+          {!subject && (
+            <p className="muted">
+              Select a caregiver or a senior above to see recommendations.
+            </p>
+          )}
         </div>
         {subject && (
           <p>
@@ -257,7 +262,31 @@ export default function Matching({
                   registrationReady(r.p) &&
                   (!r.p.external ||
                     mobilityCompatible(subject!.mobility, r.p.mobility)) &&
-                  (r.p.capacity === 0 || filled < r.p.capacity);
+                  (r.p.capacity === 0 || filled < r.p.capacity),
+                // The button is disabled without explanation today; spell
+                // out every reason that applies so staff know what to fix.
+                registerBlockers = [
+                  ...(r.p.status !== "Active"
+                    ? ["This programme is not active."]
+                    : r.p.registrationStatus !== "Open"
+                      ? [
+                          `Registration is ${r.p.registrationStatus.toLowerCase()} — only programmes open for registration can be booked.`,
+                        ]
+                      : !registrationReady(r.p)
+                        ? [
+                            "No session has been confirmed by the programme source yet.",
+                          ]
+                        : []),
+                  ...(r.p.external &&
+                  !mobilityCompatible(subject!.mobility, r.p.mobility)
+                    ? [
+                        "The mobility needs recorded for this person do not match this programme.",
+                      ]
+                    : []),
+                  ...(r.p.capacity > 0 && filled >= r.p.capacity
+                    ? ["This programme is full."]
+                    : []),
+                ];
               return (
                 <section className="panel match-card" key={r.p.id}>
                   <div className="section-head">
@@ -339,19 +368,27 @@ export default function Matching({
                       View Programme
                     </Link>
                     {write && (
-                      <button
-                        className="secondary"
-                        disabled={!canRegister}
-                        onClick={() =>
-                          void action("participation", {
-                            personId: subject!.id,
-                            programmeId: r.p.id,
-                            status: "Registered",
-                          })
-                        }
-                      >
-                        Register participation
-                      </button>
+                      <>
+                        <button
+                          className="secondary"
+                          disabled={!canRegister}
+                          onClick={() =>
+                            void action("participation", {
+                              personId: subject!.id,
+                              programmeId: r.p.id,
+                              status: "Registered",
+                            })
+                          }
+                        >
+                          Register participation
+                        </button>
+                        {!canRegister && (
+                          <p className="muted">
+                            Registration unavailable:{" "}
+                            {registerBlockers.join(" ")}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 </section>

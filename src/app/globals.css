@@ -362,6 +362,19 @@ td {
   max-width: 420px;
   overflow-wrap: anywhere;
 }
+/* Table cells wrap long values anywhere, which squeezed short action
+   buttons into a letter per line ("Ins pec t imp ort"). Buttons inside a
+   cell keep their label on one line; the table scrolls horizontally
+   instead. */
+.table-scroll td > button,
+.table-scroll td .row-actions button {
+  white-space: nowrap;
+}
+/* The Audit Log "Review changed values" label is short; keep it on one
+   line instead of wrapping to three lines in its narrow column. */
+.changes-details summary {
+  white-space: nowrap;
+}
 tr:last-child td {
   border-bottom: none;
 }

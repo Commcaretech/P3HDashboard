@@ -158,8 +158,8 @@ export default function People({
           {error}
         </p>
       )}
-      {busy && <p role="status">Loading records…</p>}
       <Table
+        loading={busy}
         server={{
           sortableColumns: [0, 1, 2, 4, 6, 7],
           total: result.total,

@@ -9,6 +9,7 @@ import { Data, Person, Grant, label, day } from "@/lib/types";
 import { Table, Badge, PersonLink } from "./ui";
 import { completeness, alertDue } from "@/lib/workflow";
 import { names, Editing } from "./common";
+import { schemeLabel } from "@/lib/domain";
 import { grantDatesFromNotes } from "@/lib/grant-note-dates";
 import { lastContactDate } from "@/lib/checkin";
 import { CheckInDialog } from "./checkin-dialog";
@@ -175,10 +176,11 @@ export default function Profile({
         </div>
         <div>
           <small>Support schemes</small>
-          {relatedGrants.map((g) => g.scheme.name).join(", ") ||
+          {relatedGrants.map((g) => schemeLabel(g.scheme.name)).join(", ") ||
             "None recorded"}
           <small>
-            {p.participations.length} programme participation records
+            {p.participations.length}
+            {" programme participation records"}
           </small>
         </div>
         <div>
@@ -236,7 +238,7 @@ export default function Profile({
                 <div key={h.id} className="attention-item">
                   <div>
                     <strong>
-                      {g.scheme.name} ? {h.outcome}
+                      {schemeLabel(g.scheme.name)} — {h.outcome}
                     </strong>
                     <small>
                       {day(h.completedAt)} ?{" "}
@@ -310,7 +312,7 @@ export default function Profile({
             {p.assessments.length ? (
               p.assessments.map((a) => (
                 <p key={a.id}>
-                  {a.type === "ZBI" ? "Existing ZBI Assessment (0?88)" : a.type}
+                  {a.type === "ZBI" ? "Existing ZBI Assessment (0–88)" : a.type}
                   : {a.value} · Assessed:{" "}
                   {a.assessedAt ? day(a.assessedAt) : "date not recorded"} ·
                   Recorded: {day(a.recordedAt)}
@@ -484,7 +486,7 @@ export default function Profile({
                 id: g.id,
                 sort: g.scheme.name,
                 cells: [
-                  g.scheme.name,
+                  schemeLabel(g.scheme.name),
                   g.status,
                   day(g.nextReviewDate),
                   g.amount ?? "—",

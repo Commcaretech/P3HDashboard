@@ -41,6 +41,7 @@ export default function SearchPage({ d }: { d: Data }) {
         </p>
       )}
       <Table
+        loading={busy}
         headers={["Record", "Type", "Centre / identifier"]}
         server={{
           total: data?.total || 0,

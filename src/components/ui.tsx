@@ -357,7 +357,7 @@ export function ChipInput({
         list={id}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setShowChoices(true)}
-        placeholder="Search or add categories, separated by commas"
+        placeholder={`Search or add ${label.toLowerCase()}, separated by commas`}
       />
       <datalist id={id}>
         {options.map((o) => (
@@ -463,16 +463,29 @@ export type ServerTable = {
   onSort: (column: number, direction: number) => void;
   sortableColumns?: number[];
 };
+// While a list is still loading, its rows are empty — but "No matching
+// records" is wrong then. Loading always wins over the empty message; the
+// empty message appears only after loading has finished with no results.
+export function tableEmptyState(
+  loading: boolean,
+  rowCount: number,
+): "loading" | "empty" | "none" {
+  if (loading && rowCount === 0) return "loading";
+  if (rowCount === 0) return "empty";
+  return "none";
+}
 export function Table({
   headers,
   rows,
   server,
   hidePagination = false,
+  loading = false,
 }: {
   headers: string[];
   rows: Row[];
   server?: ServerTable;
   hidePagination?: boolean;
+  loading?: boolean;
 }) {
   const [page, setPage] = useState(1),
     [size, setSize] = useState(20),
@@ -551,11 +564,22 @@ export function Table({
             ))}
           </tbody>
         </table>
-        {!rows.length && (
-          <div className="empty">
-            No matching records. Change your filters or add a record.
-          </div>
-        )}
+        {(() => {
+          const state = tableEmptyState(loading, rows.length);
+          if (state === "loading")
+            return (
+              <div className="empty" role="status">
+                Loading records…
+              </div>
+            );
+          if (state === "empty")
+            return (
+              <div className="empty">
+                No matching records. Change your filters or add a record.
+              </div>
+            );
+          return null;
+        })()}
       </div>
       {!hidePagination && (
         <div className="pagination">

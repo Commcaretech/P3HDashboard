@@ -26,6 +26,27 @@ export const alertGroups = [
   "Next 30 Days",
   "Later",
 ];
+// One shared definition of overdue / due today, used by the Dashboard, My
+// Tasks and the Alerts counts. Overdue means the effective due date
+// (snoozed date, otherwise due date) is before today and the alert is
+// still pending; due today means it falls today. The grouping function is
+// injected because server rows carry Date objects while client rows carry
+// date strings — the grouping rule itself never differs between screens.
+// Keys match the /api/tasks response contract.
+export function alertGroupCounts<T extends { status: string }>(
+  alerts: T[],
+  group: (a: T) => string,
+) {
+  const pending = alerts.filter((a) => a.status === "Pending");
+  return {
+    Overdue: pending.filter((a) => group(a) === "Overdue").length,
+    Today: pending.filter((a) => group(a) === "Today").length,
+    Upcoming: pending.filter(
+      (a) => !["Overdue", "Today"].includes(group(a)),
+    ).length,
+    Completed: alerts.filter((a) => a.status === "Completed").length,
+  };
+}
 export function completeness(p: Person, recipients: Person[] = []) {
   const checks: [string, boolean, number][] = [
     ["Preferred language", Boolean(p.preferredLanguage), 20],
