@@ -1242,7 +1242,7 @@ export default function DashboardApp({
                                       {
                                         key: "password",
                                         label:
-                                          "New password (optional, at least 12 characters)",
+                                          "New password (optional)",
                                         type: "password",
                                       },
                                     ],

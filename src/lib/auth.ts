@@ -75,13 +75,11 @@ export async function changeUserPassword(
     currentSessionId?: string;
   },
 ) {
-  if (
-    opts.confirmPassword !== undefined &&
-    opts.confirmPassword !== opts.newPassword
-  )
+  if (opts.confirmPassword !== undefined &&
+    opts.confirmPassword !== opts.newPassword)
     throw new Error("New passwords do not match.");
-  if (opts.newPassword.length < 12)
-    throw new Error("Use at least 12 characters for the new password.");
+  if (!opts.newPassword)
+    throw new Error("Enter a new password.");
   const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
   if (!user.active || !verifyPassword(opts.currentPassword, user.passwordHash))
     throw new Error("Your current password is incorrect.");

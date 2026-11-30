@@ -13,10 +13,8 @@ export async function isDefaultPasswordSet(): Promise<boolean> {
   return (await getDefaultPasswordHash()) !== null;
 }
 export async function setDefaultPassword(password: string): Promise<void> {
-  if (password.length < 12)
-    throw new Error(
-      "Use at least 12 characters for the default password.",
-    );
+  if (!password)
+    throw new Error("Enter a default password.");
   const value = hashPassword(password);
   await db.appSetting.upsert({
     where: { key: DEFAULT_PASSWORD_KEY },

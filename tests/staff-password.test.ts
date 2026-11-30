@@ -44,9 +44,14 @@ test("default password is unset at first", async () => {
   assert.equal(await getDefaultPasswordHash(), null);
 });
 
-test("a default password shorter than 12 characters is rejected", async () => {
-  await assert.rejects(setDefaultPassword("short"), /at least 12 characters/);
+test("an empty default password is rejected", async () => {
+  await assert.rejects(setDefaultPassword(""), /Enter a default password\./);
   assert.equal(await isDefaultPasswordSet(), false);
+});
+
+test("a short default password is accepted", async () => {
+  await setDefaultPassword("short");
+  assert.equal(await isDefaultPasswordSet(), true);
 });
 
 test("the stored default password is a hash, never the plaintext", async () => {
@@ -71,15 +76,33 @@ test("changing a password with the wrong current password is rejected", async ()
   );
 });
 
-test("a new password under 12 characters is rejected", async () => {
+test("an empty new password is rejected", async () => {
   await assert.rejects(
     changeUserPassword(user.id, {
       currentPassword: "original-password-123",
-      newPassword: "short",
-      confirmPassword: "short",
+      newPassword: "",
+      confirmPassword: "",
     }),
-    /Use at least 12 characters for the new password\./,
+    /Enter a new password\./,
   );
+});
+
+test("a short new password is accepted", async () => {
+  await changeUserPassword(user.id, {
+    currentPassword: "original-password-123",
+    newPassword: "short",
+    confirmPassword: "short",
+  });
+  const updated = await db.user.findUniqueOrThrow({
+    where: { id: user.id },
+  });
+  assert.ok(verifyPassword("short", updated.passwordHash));
+  // Restore the original password: later tests sign in with it.
+  await changeUserPassword(user.id, {
+    currentPassword: "short",
+    newPassword: "original-password-123",
+    confirmPassword: "original-password-123",
+  });
 });
 
 test("mismatched confirmation is rejected", async () => {

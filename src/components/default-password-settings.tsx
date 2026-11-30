@@ -37,17 +37,18 @@ export default function DefaultPasswordSettings() {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          const form = e.currentTarget;
           setBusy(true);
           setError("");
           setNotice("");
-          const fd = new FormData(e.currentTarget);
+          const fd = new FormData(form);
           try {
             const r = await request("/api/settings", {
               password: fd.get("password"),
             });
             setIsSet(Boolean(r.defaultPasswordSet));
             setNotice("Default password saved.");
-            e.currentTarget.reset();
+            form.reset();
           } catch (err) {
             setError(err instanceof Error ? err.message : "Unable to save");
           } finally {
@@ -60,14 +61,12 @@ export default function DefaultPasswordSettings() {
           <input
             name="password"
             type="password"
-            minLength={12}
             required
             autoComplete="new-password"
           />
         </label>
         <small>
-          At least 12 characters. The password itself is never shown again
-          after saving.
+          The password itself is never shown again after saving.
         </small>
         <button disabled={busy}>
           {busy ? "Please wait…" : "Save default password"}
