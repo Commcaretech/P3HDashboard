@@ -32,7 +32,9 @@ export default function Login({
           try {
             await request("/api/auth", {
               action: setup ? "setup" : "login",
-              username: fd.get("username"),
+              ...(setup
+                ? { username: fd.get("username") }
+                : { identifier: fd.get("identifier") }),
               password: fd.get("password"),
               name: fd.get("name") ?? "",
               setupToken: fd.get("setupToken") ?? "",
@@ -63,17 +65,17 @@ export default function Login({
           </label>
         )}
         <label>
-          Username
+          {setup ? "Username" : "Email or username"}
           <input
-            name="username"
+            name={setup ? "username" : "identifier"}
             required
             autoComplete="username"
-            aria-describedby={!setup ? "username-help" : undefined}
+            aria-describedby={!setup ? "identifier-help" : undefined}
           />
         </label>
         {!setup && (
-          <small id="username-help">
-            Use your account username, which may differ from your display name.
+          <small id="identifier-help">
+            Use the email address on your staff account, or your username.
           </small>
         )}
         <label>
