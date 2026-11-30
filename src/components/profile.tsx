@@ -9,7 +9,7 @@ import { Data, Person, Grant, label, day } from "@/lib/types";
 import { Table, Badge, PersonLink } from "./ui";
 import { completeness, alertDue } from "@/lib/workflow";
 import { names, Editing } from "./common";
-import { schemeLabel } from "@/lib/domain";
+import { grantStatusTone, schemeLabel } from "@/lib/domain";
 import { grantDatesFromNotes } from "@/lib/grant-note-dates";
 import { lastContactDate } from "@/lib/checkin";
 import { CheckInDialog } from "./checkin-dialog";
@@ -487,7 +487,9 @@ export default function Profile({
                 sort: g.scheme.name,
                 cells: [
                   schemeLabel(g.scheme.name),
-                  g.status,
+                  <Badge key="status" tone={grantStatusTone(g.status)}>
+                    {g.status}
+                  </Badge>,
                   day(g.nextReviewDate),
                   g.amount ?? "—",
                   write ? (

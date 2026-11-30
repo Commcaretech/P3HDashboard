@@ -2,7 +2,7 @@
 import { useResource } from "./use-resource";
 import Link from "next/link";
 import { closedGrant } from "@/lib/follow-up";
-import { schemeLabel } from "@/lib/domain";
+import { grantStatusTone, schemeLabel } from "@/lib/domain";
 import { Data, Grant, label, day } from "@/lib/types";
 import { Table, Badge, PersonLink } from "./ui";
 import { useFilters, FilterBar } from "./common";
@@ -174,7 +174,7 @@ export default function Grants({
                   ))}
                 <li>
                   <strong>Current Status</strong>
-                  <Badge>{g.status}</Badge>
+                  <Badge tone={grantStatusTone(g.status)}>{g.status}</Badge>
                 </li>
               </ol>
               <p className="preserve">{g.notes}</p>
@@ -204,7 +204,9 @@ export default function Grants({
             <PersonLink key="person" id={g.personId}>
               {label(d.people.find((p) => p.id === g.personId)!)}
             </PersonLink>,
-            <Badge key="status">{g.status}</Badge>,
+            <Badge key="status" tone={grantStatusTone(g.status)}>
+              {g.status}
+            </Badge>,
             `${day(g.nextReviewDate)} / ${day(g.expiryDate)}`,
             g.amount === null ? "—" : `S$${g.amount.toFixed(2)}`,
             g.assigned?.name ??

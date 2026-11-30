@@ -220,6 +220,34 @@ export const grantStatuses = [
   "Completed",
   "Recorded in notes",
 ] as const;
+export type BadgeTone =
+  | "success"
+  | "warning"
+  | "danger"
+  | "info"
+  | "neutral"
+  | "accent";
+// One colour per grant status, so staff can tell them apart at a glance.
+// Receiving (ongoing, blue), Received (violet) and Completed (green) are
+// deliberately distinct; the rest group by meaning — grey for not started
+// or notes-only, amber for needs staff attention, red for ended badly.
+export const grantStatusTones: Record<string, BadgeTone> = {
+  "Not Applied": "neutral",
+  Preparing: "warning",
+  Submitted: "info",
+  "Under Review": "warning",
+  Approved: "success",
+  Rejected: "danger",
+  Expired: "danger",
+  "Renewal Required": "warning",
+  Receiving: "info",
+  Received: "accent",
+  Completed: "success",
+  "Recorded in notes": "neutral",
+};
+export function grantStatusTone(status: string): BadgeTone {
+  return grantStatusTones[status] ?? "neutral";
+}
 export const grantSchema = z.object({
   personId: z.string().min(1),
   scheme: z.string().trim().min(1).max(200),
