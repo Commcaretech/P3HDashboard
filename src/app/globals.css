@@ -762,11 +762,6 @@ code {
   color: #58616c;
   border-color: #d1d7de;
 }
-.badge.accent {
-  background: #f1ecf9;
-  color: #5b3f8c;
-  border-color: #d9cdec;
-}
 .metric-label {
   display: flex;
   align-items: center;

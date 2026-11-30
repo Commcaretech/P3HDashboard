@@ -268,7 +268,6 @@ export async function POST(req: NextRequest) {
                 "Completed",
                 "Rejected",
                 "Expired",
-                "Received",
                 "Recorded in notes",
               ].includes(v.status) &&
               !(v.submissionDate || v.applicationDate)
@@ -286,7 +285,6 @@ export async function POST(req: NextRequest) {
                 "Completed",
                 "Rejected",
                 "Expired",
-                "Received",
                 "Recorded in notes",
               ].includes(v.status)
             )

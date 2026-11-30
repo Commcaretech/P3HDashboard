@@ -13,11 +13,16 @@ test("extracts the supplied note format without inventing amounts or approvals",
       ["SSS", "Receiving"],
       ["PioneerDAS", "Receiving"],
       ["Home Therapy", "Receiving"],
-      ["South West", "Received"],
+      ["South West", "Completed"],
       ["EASE", "Completed"],
     ],
   );
   assert.equal(result[4].source, "Received South West $250 and $1000");
+  // "Received" means the same as "Completed" and standardises to it.
+  assert.deepEqual(
+    supportFromNotes("Received: HCG").map((s) => [s.scheme, s.status]),
+    [["HCG", "Completed"]],
+  );
 });
 test("supports colons and casing, avoids uncertain statements and programme completions", () => {
   assert.equal(supportFromNotes("Receiving: hcg; pioneer das").length, 2);

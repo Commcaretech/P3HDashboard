@@ -1,6 +1,6 @@
 export type SupportSuggestion = {
   scheme: string;
-  status: "Receiving" | "Received" | "Completed" | "Recorded in notes";
+  status: "Receiving" | "Completed" | "Recorded in notes";
   source: string;
 };
 const schemes: [string, RegExp][] = [
@@ -32,8 +32,14 @@ export function supportFromNotes(notes: string): SupportSuggestion[] {
       )
     )
       continue;
-    const status = (match[1][0].toUpperCase() +
-      match[1].slice(1).toLowerCase()) as SupportSuggestion["status"];
+    // "Received" meant the same as "Completed", so it standardises to
+    // "Completed". The original wording is kept in `source`.
+    const raw = match[1].toLowerCase();
+    const status = (
+      raw === "received"
+        ? "Completed"
+        : raw[0].toUpperCase() + raw.slice(1).toLowerCase()
+    ) as SupportSuggestion["status"];
     for (const [scheme, pattern] of schemes) {
       pattern.lastIndex = 0;
       if (!pattern.test(match[2])) continue;
