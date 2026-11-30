@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { calculateFollowUp } from "@/lib/follow-up";
+import type { BadgeTone } from "@/lib/domain";
 import Link from "next/link";
 import { Children, isValidElement } from "react";
 export type Field = {
@@ -302,22 +303,30 @@ export function Editor({
     </Modal>
   );
 }
-export function Badge({ children }: { children: React.ReactNode }) {
+export function Badge({
+  children,
+  tone,
+}: {
+  children: React.ReactNode;
+  tone?: BadgeTone;
+}) {
   const text = String(children).toLowerCase();
-  const tone = /overdue|expired|rejected|high|not recommended/.test(text)
-    ? "danger"
-    : /pending|waitlist|review(?!ed)|needs recheck|unverified|tentative|incomplete|tbc|missing|low confidence|due soon/.test(
-          text,
-        )
-      ? "warning"
-      : /inactive|archived|dismissed|closed|unassigned|cancelled|hidden|past/.test(
+  const resolved =
+    tone ??
+    (/overdue|expired|rejected|high|not recommended/.test(text)
+      ? "danger"
+      : /pending|waitlist|review(?!ed)|needs recheck|unverified|tentative|incomplete|tbc|missing|low confidence|due soon/.test(
             text,
           )
-        ? "neutral"
-        : /submitted|scheduled|receiv|recorded|registered/.test(text)
-          ? "info"
-          : "success";
-  return <span className={`badge ${tone}`}>{children}</span>;
+        ? "warning"
+        : /inactive|archived|dismissed|closed|unassigned|cancelled|hidden|past/.test(
+              text,
+            )
+          ? "neutral"
+          : /submitted|scheduled|receiv|recorded|registered/.test(text)
+            ? "info"
+            : "success");
+  return <span className={`badge ${resolved}`}>{children}</span>;
 }
 export function ChipInput({
   label,

@@ -409,6 +409,7 @@ tbody tr:hover {
   border-radius: 4px;
   font-size: 11px;
   padding: 3px 7px;
+  white-space: nowrap;
 }
 .pagination {
   display: flex;
@@ -760,6 +761,11 @@ code {
   background: #f0f2f4;
   color: #58616c;
   border-color: #d1d7de;
+}
+.badge.accent {
+  background: #f1ecf9;
+  color: #5b3f8c;
+  border-color: #d9cdec;
 }
 .metric-label {
   display: flex;

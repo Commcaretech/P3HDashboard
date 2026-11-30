@@ -2,7 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDebouncedCommit } from "../src/lib/debounced-commit";
 import { tableEmptyState } from "../src/components/ui";
-import { formatSingaporeDateTime, schemeLabel, today } from "../src/lib/domain";
+import {
+  formatSingaporeDateTime,
+  grantStatuses,
+  grantStatusTone,
+  schemeLabel,
+  today,
+} from "../src/lib/domain";
 import { alertGroup, alertGroupCounts } from "../src/lib/workflow";
 import { grantFields } from "../src/components/fields";
 import type { Data } from "../src/lib/types";
@@ -171,4 +177,19 @@ test("grant follow-up frequency options are labelled in days", () => {
   const scheme = fields.find((f) => f.key === "scheme");
   assert.match(scheme?.hint ?? "", /Home Caregiving Grant \(HCG\)/);
   assert.match(scheme?.hint ?? "", /Silver Support Scheme \(SSS\)/);
+});
+
+test("grant statuses each get a colour, and Receiving / Received / Completed differ", () => {
+  assert.equal(grantStatusTone("Receiving"), "info");
+  assert.equal(grantStatusTone("Received"), "accent");
+  assert.equal(grantStatusTone("Completed"), "success");
+  const tones = new Set([
+    grantStatusTone("Receiving"),
+    grantStatusTone("Received"),
+    grantStatusTone("Completed"),
+  ]);
+  assert.equal(tones.size, 3);
+  for (const status of grantStatuses)
+    assert.match(grantStatusTone(status), /^(success|warning|danger|info|neutral|accent)$/);
+  assert.equal(grantStatusTone("Something unknown"), "neutral");
 });
