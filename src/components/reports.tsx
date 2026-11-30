@@ -109,6 +109,7 @@ export default function Reports({ d }: { d: Data }) {
         </p>
       )}
       <Table
+        loading={busy}
         headers={data?.headers || ["Group", "Count"]}
         server={{
           total: data?.total || 0,

@@ -8,7 +8,7 @@ import {
 } from "./access";
 import { birthday, today, can } from "./domain";
 import { closedGrant } from "./follow-up";
-import { alertGroup } from "./workflow";
+import { alertGroup, alertGroupCounts } from "./workflow";
 const group = (a: { dueDate: Date; snoozedUntil: Date | null }) =>
   alertGroup({
     dueDate: a.dueDate.toISOString(),
@@ -179,6 +179,12 @@ export async function dashboardData(u: AccessUser) {
         g.assignedId === u.id ||
         (!g.assignedId && owners.get(g.personId) === u.id)),
   );
+  // Overdue and due-today use the one shared definition from
+  // alertGroupCounts (pending alert whose effective due date is before /
+  // on today), across every alert type. The overdue card used to count
+  // grant alerts only, so an overdue monthly check-in left it at 0 while
+  // the same alert showed under "My Tasks Today".
+  const groupCounts = alertGroupCounts(pending, group);
   return {
     people: people
       .filter((p) => ids.has(p.id))
@@ -219,10 +225,8 @@ export async function dashboardData(u: AccessUser) {
             ?.count ?? 0,
         birthdays: birthdays.length,
         pendingGrants: pendingGrants.length,
-        today: pending.filter((a) => group(a) === "Today").length,
-        overdue: pending.filter(
-          (a) => a.type.startsWith("Grant") && group(a) === "Overdue",
-        ).length,
+        today: groupCounts.Today,
+        overdue: groupCounts.Overdue,
         outstanding: pending.length,
         grantFollowups: pending.filter((a) => a.type.startsWith("Grant"))
           .length,
@@ -241,7 +245,7 @@ export async function dashboardData(u: AccessUser) {
         grantStatus: counts(allGrants.map((g) => g.status)),
         overdueStaff: counts(
           pending
-            .filter((a) => a.type.startsWith("Grant") && group(a) === "Overdue")
+            .filter((a) => group(a) === "Overdue")
             .map((a) => a.assigned?.name ?? "Unassigned"),
         ),
       },

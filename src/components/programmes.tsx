@@ -21,7 +21,7 @@ import {
   eligibilityLabels,
   sourceStates,
 } from "@/lib/programme-source";
-import { request, useFilters } from "./common";
+import { request, useDebouncedSearch, useFilters } from "./common";
 import { Table, Badge, ActionMenu } from "./ui";
 import ProgrammeReview, {
   ProgrammeSessions,
@@ -145,6 +145,10 @@ export default function Programmes({
     latest = info?.history[0];
   const change = (key: string, value: string) =>
     setF({ ...f, [key]: value, page: "1" });
+  // The search text stays local while typing and is committed to the URL
+  // filter after a short pause (or on blur / Enter). Writing every
+  // keystroke to the URL dropped characters mid-word.
+  const searchInput = useDebouncedSearch(f.q || "", (v) => change("q", v));
   const filter = (
     key: string,
     label: string,
@@ -398,8 +402,10 @@ export default function Programmes({
             <input
               aria-label="Search records"
               placeholder="Programme name, category or notes"
-              value={f.q || ""}
-              onChange={(e) => change("q", e.target.value)}
+              value={searchInput.value}
+              onChange={(e) => searchInput.onChange(e.target.value)}
+              onBlur={searchInput.onBlur}
+              onKeyDown={searchInput.onKeyDown}
             />
           </label>
           <button
@@ -510,6 +516,7 @@ export default function Programmes({
         </section>
       ) : (
         <Table
+          loading={!current && !error}
           headers={[
             "Programme",
             "Centre",

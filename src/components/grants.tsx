@@ -2,6 +2,7 @@
 import { useResource } from "./use-resource";
 import Link from "next/link";
 import { closedGrant } from "@/lib/follow-up";
+import { schemeLabel } from "@/lib/domain";
 import { Data, Grant, label, day } from "@/lib/types";
 import { Table, Badge, PersonLink } from "./ui";
 import { useFilters, FilterBar } from "./common";
@@ -131,6 +132,7 @@ export default function Grants({
         ]}
       />
       <Table
+        loading={busy}
         server={{
           total: result?.total ?? 0,
           page: result?.page ?? 1,
@@ -154,7 +156,7 @@ export default function Grants({
           sort: g.scheme.name,
           cells: [
             <details key="details">
-              <summary>{g.scheme.name}</summary>
+              <summary>{schemeLabel(g.scheme.name)}</summary>
               <ol className="timeline">
                 {[
                   ["Applied", g.applicationDate],

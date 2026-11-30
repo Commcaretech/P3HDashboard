@@ -956,7 +956,28 @@ export async function surveyOverview(u: AccessUser, f: Record<string, string>) {
       zbi: true,
     },
   });
-  return surveyStatistics(rows);
+  // Manual ZBI assessments recorded on caregiver profiles (full ZBI,
+  // 0–88 scale) live in a separate table from the six-item survey ZBI
+  // (0–24) and are counted by neither the survey means nor the Dashboard.
+  // They must never be averaged into the survey ZBI — different
+  // instrument, different scale — so they are reported as their own
+  // figure next to it.
+  const manualZbiCaregivers = (
+    await db.assessment.groupBy({
+      by: ["personId"],
+      where: {
+        type: "ZBI",
+        person: {
+          AND: [
+            personScope(u),
+            ...(f.centre ? [{ centre: f.centre }] : []),
+            ...(f.personId ? [{ id: f.personId }] : []),
+          ],
+        },
+      },
+    })
+  ).length;
+  return { ...surveyStatistics(rows), manualZbiCaregivers };
 }
 export async function surveyHistory(u: AccessUser, f: Record<string, string>) {
   const where = unrestricted(u)

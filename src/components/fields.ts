@@ -209,7 +209,7 @@ export function grantFields(d: Data): Field[] {
       key: "scheme",
       label: "Scheme name",
       required: true,
-      hint: "HCG, SSS, PioneerDAS, Home Therapy, EASE or another scheme",
+      hint: "Home Caregiving Grant (HCG), Silver Support Scheme (SSS), Pioneer Generation Disability Assistance Scheme (PioneerDAS), Home Therapy, Enhancement for Active Seniors (EASE) or another scheme",
     },
     {
       key: "status",
@@ -242,8 +242,15 @@ export function grantFields(d: Data): Field[] {
       key: "followUpFrequency",
       label: "Follow-up frequency",
       type: "select",
-      options: opts(["Automatic", "Once", "7", "14", "30", "90"]),
-      hint: "Automatic uses scheme rules. Numbers are days; custom intervals repeat until resolved.",
+      options: [
+        { value: "Automatic", label: "Automatic" },
+        { value: "Once", label: "Once" },
+        { value: "7", label: "7 days" },
+        { value: "14", label: "14 days" },
+        { value: "30", label: "30 days" },
+        { value: "90", label: "90 days" },
+      ],
+      hint: "Automatic uses scheme rules. Day intervals repeat until resolved.",
     },
     { key: "overrideReason", label: "Date override reason (optional)" },
     {
