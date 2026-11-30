@@ -25,6 +25,7 @@ import {
   SURVEY_METHOD,
   surveyDay,
 } from "./survey-scoring";
+import { findAutoLinkMatches } from "./survey-mapping";
 import { searchText } from "./query";
 
 type Tx = Prisma.TransactionClient;
@@ -125,31 +126,48 @@ export async function previewSurveys(
   const trashed = new Set(
     existing.filter((r) => r.deletedAt).map((r) => r.sourceKey),
   );
+  const mapped = files.map((f) => ({
+    name: f.name,
+    language: f.language,
+    rows: f.rows.map((r) => {
+      const prior = r.sourceKey ? seen.get(r.sourceKey) : undefined;
+      const disposition =
+        r.exclusion ||
+        (r.sourceKey && trashed.has(r.sourceKey)
+          ? "In Trash ? restore the original record"
+          : "") ||
+        (prior
+          ? prior === r.contentHash
+            ? "Already imported"
+            : "Source conflict — original retained"
+          : "Ready for identity review");
+      if (r.sourceKey && !prior) seen.set(r.sourceKey, r.contentHash!);
+      return { ...r, disposition };
+    }),
+  }));
+  // Rows whose initials match a verified mapping link automatically on
+  // import; the preview shows how many will, so staff can see what is
+  // left for manual review before confirming.
+  const withLinks = await Promise.all(
+    mapped.map(async (f) => {
+      const eligible = f.rows.filter(
+        (r) =>
+          r.disposition === "Ready for identity review" &&
+          r.sourceKey &&
+          r.scores,
+      );
+      const { linked } = await findAutoLinkMatches(tx, body.centre, eligible);
+      return { ...f, autoLink: linked.size };
+    }),
+  );
   return {
     centre: body.centre,
-    files: files.map((f) => ({
-      name: f.name,
-      language: f.language,
-      rows: f.rows.map((r) => {
-        const prior = r.sourceKey ? seen.get(r.sourceKey) : undefined;
-        const disposition =
-          r.exclusion ||
-          (r.sourceKey && trashed.has(r.sourceKey)
-            ? "In Trash ? restore the original record"
-            : "") ||
-          (prior
-            ? prior === r.contentHash
-              ? "Already imported"
-              : "Source conflict — original retained"
-            : "Ready for identity review");
-        if (r.sourceKey && !prior) seen.set(r.sourceKey, r.contentHash!);
-        return { ...r, disposition };
-      }),
-    })),
+    files: withLinks,
   };
 }
 export function importSummary(
   rows: Awaited<ReturnType<typeof previewSurveys>>["files"][number]["rows"],
+  linked = 0,
 ) {
   return {
     submitted: rows.length,
@@ -168,7 +186,7 @@ export function importSummary(
       (r) => r.disposition === "Ready for identity review",
     ).length,
     invalid: rows.filter((r) => !r.exclusion && r.warnings?.length).length,
-    linked: 0,
+    linked,
   };
 }
 export async function importSurveys(tx: Tx, u: AccessUser, input: unknown) {
@@ -176,7 +194,16 @@ export async function importSurveys(tx: Tx, u: AccessUser, input: unknown) {
     preview = await previewSurveys(actor, input, tx);
   const batches = [];
   for (const file of preview.files) {
-    const summary = importSummary(file.rows);
+    const eligible = file.rows.filter(
+      (r) =>
+        r.sourceKey && r.scores && r.disposition === "Ready for identity review",
+    );
+    const { linked, dobMismatch } = await findAutoLinkMatches(
+      tx,
+      preview.centre,
+      eligible,
+    );
+    const summary = importSummary(file.rows, linked.size);
     const batch = await tx.surveyImportBatch.create({
       data: {
         filename: file.name,
@@ -209,6 +236,7 @@ export async function importSurveys(tx: Tx, u: AccessUser, input: unknown) {
         zbi,
         method,
       } = r.scores;
+      const match = linked.get(r.rowNumber);
       await tx.surveyResponse.create({
         data: {
           batchId: batch.id,
@@ -228,7 +256,17 @@ export async function importSurveys(tx: Tx, u: AccessUser, input: unknown) {
           phase: r.phase!,
           rawAnswers: r.answers!,
           answers: r.answers!,
-          warnings: r.warnings!,
+          warnings: [
+            ...r.warnings!,
+            ...(dobMismatch.has(r.rowNumber)
+              ? [
+                  "Initials match a verified mapping, but the birth date differs; identity left for manual review",
+                ]
+              : []),
+          ],
+          personId: match?.personId ?? null,
+          confirmedMemberId: match?.memberId ?? null,
+          matchStatus: match ? "Linked" : "Unmatched",
           physical,
           psychological,
           social,
@@ -433,6 +471,7 @@ export async function updateSurvey(tx: Tx, u: AccessUser, input: unknown) {
   const v = surveyActionInput.parse(input),
     actor = await currentWriter(tx, u, v.action === "unlink"),
     r = await responseFor(tx, actor, v.id);
+  let savedAlias = false;
   if (r.updatedAt.toISOString() !== v.version)
     throw new Error("This survey changed. Reload before saving.");
   const at = new Date(Math.max(Date.now(), r.updatedAt.getTime() + 1));
@@ -484,7 +523,7 @@ export async function updateSurvey(tx: Tx, u: AccessUser, input: unknown) {
         updatedAt: at,
       },
     });
-    if (v.saveAlias && normaliseAlias(r.cleanedName))
+    if (v.saveAlias && normaliseAlias(r.cleanedName)) {
       await tx.personAlias.upsert({
         where: {
           personId_normalized: {
@@ -501,6 +540,8 @@ export async function updateSurvey(tx: Tx, u: AccessUser, input: unknown) {
         },
         update: { verified: true, verifiedBy: actor.id, verifiedAt: at },
       });
+      savedAlias = true;
+    }
     await tx.surveyIdentityReview.create({
       data: {
         responseId: r.id,
@@ -645,7 +686,7 @@ export async function updateSurvey(tx: Tx, u: AccessUser, input: unknown) {
       { ...data, notes: v.notes },
     );
   }
-  return { id: r.id };
+  return { id: r.id, savedAlias };
 }
 export async function manageSurveyAlias(tx: Tx, u: AccessUser, input: unknown) {
   const v = z

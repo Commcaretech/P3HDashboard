@@ -22,6 +22,14 @@ import type {
   surveyDetail,
   surveyCandidates,
 } from "@/lib/surveys";
+import type {
+  previewSurveyMappings,
+  confirmSurveyMappings,
+  mappingStats,
+} from "@/lib/survey-mapping";
+type MappingPreview = Awaited<ReturnType<typeof previewSurveyMappings>>;
+type MappingConfirm = Awaited<ReturnType<typeof confirmSurveyMappings>>;
+type MappingStats = Awaited<ReturnType<typeof mappingStats>>;
 const SurveyTrend = dynamic(() => import("./survey-trend"), {
   loading: () => <p>Loading survey chart...</p>,
 });
@@ -81,7 +89,7 @@ export default function Surveys({
   const cache = useWorkspaceCache();
   const mode = personId
     ? "records"
-    : !write && f.view === "import"
+    : !write && ["import", "mapping"].includes(f.view || "")
       ? "overview"
       : f.view || "overview";
   const [searchFilter, setSearchFilter] = useState(f.q || "");
@@ -105,7 +113,7 @@ export default function Surveys({
       "surveys",
       `/api/surveys?${query}`,
       revision,
-      mode !== "import",
+      mode !== "import" && mode !== "mapping",
     ),
     data = resource.busy ? null : resource.data;
   const change = (key: string, value: string) =>
@@ -169,12 +177,13 @@ export default function Surveys({
             {[
               ["overview", "Overview"],
               ["import", "Import Surveys"],
+              ["mapping", "Name Mapping"],
               ["review", "Needs Review"],
               ["records", "Survey Records"],
               ["results", "Results & Trends"],
               ["history", "Import History"],
             ]
-              .filter(([v]) => write || v !== "import")
+              .filter(([v]) => write || !["import", "mapping"].includes(v))
               .map(([value, title]) => (
                 <button
                   key={value}
@@ -202,7 +211,7 @@ export default function Surveys({
           </p>
         </details>
       </div>
-      {!personId && !["import", "history"].includes(mode) && (
+      {!personId && !["import", "history", "mapping"].includes(mode) && (
         <form
           className="panel survey-filters"
           onSubmit={(e) => e.preventDefault()}
@@ -301,6 +310,13 @@ export default function Surveys({
             setNotice(message);
             refreshed();
             setF({ view: "review" });
+          }}
+        />
+      ) : mode === "mapping" ? (
+        <SurveyMapping
+          onSaved={(message) => {
+            setNotice(message);
+            refreshed();
           }}
         />
       ) : resource.busy ? (
@@ -582,9 +598,10 @@ export default function Surveys({
           write={write}
           manager={manager}
           onClose={() => setSelected("")}
-          onSaved={() => {
+          onSaved={(message) => {
             setSelected("");
             refreshed();
+            if (message) setNotice(message);
           }}
         />
       )}
@@ -620,8 +637,12 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
       } else {
         setFiles([]);
         setPreview(null);
+        const linked = result.batches.reduce(
+          (n: number, b: { linked?: number }) => n + (b.linked || 0),
+          0,
+        );
         onSaved(
-          `Survey import saved. ${result.batches.reduce((n: number, b: { saved: number }) => n + b.saved, 0)} responses added to the identity review queue.`,
+          `Survey import saved. ${result.batches.reduce((n: number, b: { saved: number }) => n + b.saved, 0)} responses added to the identity review queue, ${linked} linked automatically to verified mappings.`,
         );
       }
     } catch (e) {
@@ -653,6 +674,7 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
           (r) => r.disposition === "Ready for identity review",
         ).length,
         invalid: previewRows.filter((r) => r.warnings?.length).length,
+        linked: preview.files.reduce((n, f) => n + (f.autoLink || 0), 0),
       }
     : null;
   return (
@@ -774,11 +796,13 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
             excluded {counts.excludedConsent}; test excluded{" "}
             {counts.excludedTest}; already imported {counts.duplicates}; source
             conflicts {counts.conflicts}; identity review {counts.review};
-            invalid or incomplete {counts.invalid}; linked 0.
+            invalid or incomplete {counts.invalid}; linked {counts.linked}.
           </p>
           <p>
             Excluded rows show only their row number and reason. Eligible
-            responses remain unmatched until staff confirm identity.
+            responses with a verified name mapping link automatically when the
+            birth dates agree or are missing; the rest remain unmatched until
+            staff confirm identity.
           </p>
           <Table
             headers={[
@@ -834,6 +858,249 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
   );
 }
 
+const mappingStatusLabels: Record<string, string> = {
+  new: "Ready to save",
+  already: "Already saved",
+  conflict: "Conflict — not saved",
+  unknown: "Unknown member",
+  invalid: "Invalid",
+};
+const fileToBase64 = async (file: File) => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+};
+function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
+  const [centre, setCentre] = useState(""),
+    [file, setFile] = useState<{ name: string; content: string } | null>(
+      null,
+    ),
+    [preview, setPreview] = useState<MappingPreview | null>(null),
+    [result, setResult] = useState<MappingConfirm | null>(null),
+    [busy, setBusy] = useState(false),
+    [downloading, setDownloading] = useState(false),
+    [error, setError] = useState("");
+  const [previewPage, setPreviewPage] = useState(1);
+  const choices =
+    useResource<Listing>("surveys", "/api/surveys?view=options").data
+      ?.centres || [];
+  const stats = useResource<MappingStats>(
+    "surveys",
+    `/api/surveys?view=mapping-stats&centre=${encodeURIComponent(centre)}`,
+    0,
+    Boolean(centre.trim()),
+  );
+  const execute = async (action: "mapping-preview" | "mapping-confirm") => {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = { action, centre, filename: file.name, content: file.content };
+      if (action === "mapping-preview") {
+        const data = (await request("/api/surveys", body)) as MappingPreview;
+        setPreview(data);
+        setResult(null);
+        setPreviewPage(1);
+      } else {
+        const data = (await request("/api/surveys", body)) as MappingConfirm;
+        setResult(data);
+        setPreview(null);
+        setFile(null);
+        stats.reload();
+        onSaved(
+          `Mapping sheet saved. ${data.saved} verified mappings added for ${centre}${data.error ? ` — stopped early: ${data.error}` : ""}.`,
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Mapping upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel">
+      <h3>Map survey names to members</h3>
+      <p>
+        Upload a sheet with one row per spelling of a caregiver’s name or
+        initials, plus their Member ID. Matching survey rows link
+        automatically on the next import. Misspellings and nicknames with no
+        mapping still go to Needs Review, where staff pick the member — and
+        saving that as an alias means it links automatically next time.
+      </p>
+      <p>
+        <button
+          type="button"
+          className="secondary"
+          disabled={downloading}
+          onClick={async () => {
+            setDownloading(true);
+            setError("");
+            try {
+              const response = await apiFetch("/api/surveys/mapping-template");
+              if (!response.ok)
+                throw new Error((await response.json()).error);
+              const url = URL.createObjectURL(await response.blob()),
+                link = document.createElement("a");
+              link.href = url;
+              link.download = "survey-name-mapping-template.xlsx";
+              link.click();
+              URL.revokeObjectURL(url);
+            } catch (e) {
+              setError(
+                e instanceof Error
+                  ? e.message
+                  : "Cannot download the template.",
+              );
+            } finally {
+              setDownloading(false);
+            }
+          }}
+        >
+          {downloading
+            ? "Downloading template..."
+            : "Download the mapping template (.xlsx)"}
+        </button>
+      </p>
+      <label>
+        Mapping centre
+        <input
+          aria-label="Mapping centre"
+          list="mapping-centre-options"
+          required
+          value={centre}
+          disabled={busy}
+          onChange={(e) => {
+            setCentre(e.target.value);
+            setPreview(null);
+            setResult(null);
+          }}
+        />
+      </label>
+      <datalist id="mapping-centre-options">
+        {choices.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      {centre.trim() && !stats.busy && stats.data && (
+        <p role="status">
+          {stats.data.verified} verified name mappings in {centre}.
+        </p>
+      )}
+      <label>
+        Mapping sheet (.xlsx)
+        <input
+          aria-label="Mapping sheet"
+          type="file"
+          accept=".xlsx"
+          disabled={busy}
+          onChange={async (e) => {
+            setError("");
+            setPreview(null);
+            setResult(null);
+            try {
+              const selected = e.target.files?.[0];
+              if (!selected) {
+                setFile(null);
+                return;
+              }
+              if (
+                !selected.name.toLowerCase().endsWith(".xlsx") ||
+                selected.size > 10 * 1024 * 1024
+              )
+                throw new Error("Select an .xlsx workbook under 10 MB.");
+              setFile({
+                name: selected.name,
+                content: await fileToBase64(selected),
+              });
+            } catch (err) {
+              setFile(null);
+              setError(
+                err instanceof Error ? err.message : "Cannot read workbook.",
+              );
+            }
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button
+          disabled={busy || !file || !centre.trim()}
+          onClick={() => void execute("mapping-preview")}
+        >
+          {busy ? "Processing mapping sheet..." : "Preview mapping sheet"}
+        </button>
+        {preview && (
+          <button
+            disabled={busy || preview.summary.new === 0}
+            onClick={() => void execute("mapping-confirm")}
+          >
+            Confirm — save {preview.summary.new} verified mappings
+          </button>
+        )}
+      </div>
+      {preview && (
+        <>
+          <h4>Mapping preview</h4>
+          <p role="status">
+            New {preview.summary.new}; already saved {preview.summary.already};
+            conflicts {preview.summary.conflict}; unknown members{" "}
+            {preview.summary.unknown}; invalid {preview.summary.invalid}.
+            Only new rows are saved. Conflicts, unknown members and invalid
+            rows are left out — correct them in the sheet and upload again.
+          </p>
+          <Table
+            headers={[
+              "Sheet row",
+              "Survey name",
+              "Member ID",
+              "Date of birth",
+              "Status",
+              "Reason",
+            ]}
+            rows={preview.rows
+              .slice((previewPage - 1) * 20, previewPage * 20)
+              .map((r) => ({
+                id: `${r.rowNumber}-${r.normalized}`,
+                cells: [
+                  r.rowNumber,
+                  r.name || "Missing",
+                  r.memberId || "Missing",
+                  r.dob || "Not supplied",
+                  mappingStatusLabels[r.status],
+                  r.reason || "—",
+                ],
+              }))}
+            server={{
+              onSort: () => {},
+              sortableColumns: [],
+              page: previewPage,
+              size: 20,
+              total: preview.rows.length,
+              onPage: setPreviewPage,
+              onSize: () => {},
+            }}
+          />
+        </>
+      )}
+      {result && (
+        <p role="status">
+          Saved {result.saved} verified mappings. Already saved{" "}
+          {result.summary.already}; conflicts {result.summary.conflict};
+          unknown members {result.summary.unknown}; invalid{" "}
+          {result.summary.invalid}.
+          {result.error ? ` Stopped early: ${result.error}` : ""}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function SurveyDetail({
   id,
   write,
@@ -845,7 +1112,7 @@ function SurveyDetail({
   write: boolean;
   manager: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (message?: string) => void;
 }) {
   const detail = useResource<Detail>(
     "surveys",
@@ -878,7 +1145,7 @@ function SurveyDetailForm({
   r: Detail;
   write: boolean;
   manager: boolean;
-  onSaved: () => void;
+  onSaved: (message?: string) => void;
 }) {
   const [search, setSearch] = useState(""),
     [debounced, setDebounced] = useState(""),
@@ -916,7 +1183,7 @@ function SurveyDetailForm({
     setBusy(true);
     setError("");
     try {
-      await request("/api/surveys", {
+      const result = await request("/api/surveys", {
         action,
         id: r.id,
         version: r.updatedAt,
@@ -938,7 +1205,11 @@ function SurveyDetailForm({
           : {}),
         answers,
       });
-      onSaved();
+      onSaved(
+        action === "link" && result?.savedAlias
+          ? "Survey linked. The submitted initials were saved as a verified alias, so future surveys with the same initials will link automatically."
+          : undefined,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Cannot save survey.");
     } finally {
@@ -1267,8 +1538,10 @@ function SurveyAliases({
     <section className="panel">
       <h3>Verified survey aliases</h3>
       <p>
-        Several caregivers may share an alias. Future surveys always require
-        manual identity confirmation.
+        When a survey’s initials match a verified alias for exactly one
+        caregiver — and the birth dates agree or are missing — it links
+        automatically at import. Anything else still needs manual
+        confirmation, and several caregivers may share an alias.
       </p>
       {aliases.map((a) => (
         <p key={a.id}>

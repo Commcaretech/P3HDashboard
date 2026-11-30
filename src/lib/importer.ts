@@ -162,6 +162,7 @@ export async function readWorkbook(bytes: Buffer) {
   if (headers.filter(Boolean).length !== new Set(headers.filter(Boolean)).size)
     throw new Error("Duplicate column headers must be renamed.");
   const rawRows: Record<string, string | number>[] = [];
+  const rowNumbers: number[] = [];
   sheet.eachRow((row, index) => {
     if (index === 1) return;
     const raw: Record<string, string | number> = {};
@@ -175,7 +176,10 @@ export async function readWorkbook(bytes: Buffer) {
             ? c.value
             : c.text;
     });
-    if (Object.values(raw).some((v) => String(v).trim())) rawRows.push(raw);
+    if (Object.values(raw).some((v) => String(v).trim())) {
+      rawRows.push(raw);
+      rowNumbers.push(index);
+    }
   });
-  return { headers, rawRows, date1904: wb.properties.date1904 ?? false };
+  return { headers, rawRows, rowNumbers, date1904: wb.properties.date1904 ?? false };
 }

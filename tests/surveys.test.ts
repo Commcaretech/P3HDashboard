@@ -55,6 +55,9 @@ const caregiver = async (centre = "Centre A", name = "Fictional Caregiver") =>
   });
 const q = (values: string[]) =>
   values.map((s) => '"' + s.replaceAll('"', '""') + '"').join(",");
+// Tests share one database, and a verified alias auto-links any later
+// import with the same initials. Tests that need an unmatched row must
+// use initials no earlier test has verified.
 const make = (id = randomUUID(), overrides: Record<number, string> = {}) =>
   q(
     [
@@ -247,7 +250,9 @@ test("centre scopes cover imports, candidate search, direct records, aliases, ex
     db.$transaction((tx) => importSurveys(tx, other, payload([make()]))),
     /centre permissions/,
   );
-  await db.$transaction((tx) => importSurveys(tx, u, payload([make(id)])));
+  await db.$transaction((tx) =>
+    importSurveys(tx, u, payload([make(id, { 2: "Scoped Alias 00000000" })])),
+  );
   const r = await db.surveyResponse.findFirstOrThrow({
     where: { sourceResponseId: id },
   });
@@ -308,7 +313,11 @@ test("controlled manager unlink preserves source, link history and aliases; corr
       tx,
       u,
       payload([
-        make(id, { 4: "At the end of / After the programme", 6: "unmapped" }),
+        make(id, {
+          2: "Unlink Alias 00000000",
+          4: "At the end of / After the programme",
+          6: "unmapped",
+        }),
       ]),
     ),
   );
@@ -373,7 +382,9 @@ test("controlled manager unlink preserves source, link history and aliases; corr
 test("two simultaneous identity decisions cannot overwrite one revision", async () => {
   const u = await actor(),
     id = randomUUID();
-  await db.$transaction((tx) => importSurveys(tx, u, payload([make(id)])));
+  await db.$transaction((tx) =>
+    importSurveys(tx, u, payload([make(id, { 2: "Revision Alias 00000000" })])),
+  );
   const r = await db.surveyResponse.findFirstOrThrow({
     where: { sourceResponseId: id },
   });
@@ -434,7 +445,7 @@ test("outcome exports include all filtered linked rows, extended columns and a s
     p = await caregiver("Centre A", "=Fictional Formula"),
     id = randomUUID();
   await db.$transaction((tx) =>
-    importSurveys(tx, manager, payload([make(id)])),
+    importSurveys(tx, manager, payload([make(id, { 2: "Export Alias 00000000" })])),
   );
   const r = await db.surveyResponse.findFirstOrThrow({
     where: { sourceResponseId: id },
@@ -573,5 +584,7 @@ test("verified aliases are prioritised before a capped broad name search", async
   const candidates = await surveyCandidates(u, response.id, "");
   assert.equal(candidates.rows.length, 20);
   assert.equal(candidates.rows[0].id, exact.id);
-  assert.equal((await get(response.id)).personId, null);
+  // The verified alias was saved before this import, so the row links
+  // automatically instead of waiting for manual review.
+  assert.equal((await get(response.id)).personId, exact.id);
 });
