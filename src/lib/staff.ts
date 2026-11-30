@@ -43,10 +43,6 @@ export async function resolveInitialPassword(explicitPassword: string): Promise<
   passwordChangeRequired: boolean;
 }> {
   if (explicitPassword) {
-    if (explicitPassword.length < 12)
-      throw new Error(
-        "Use at least 12 characters for the initial password.",
-      );
     return {
       passwordHash: hashPassword(explicitPassword),
       passwordChangeRequired: false,

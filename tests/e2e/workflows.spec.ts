@@ -282,7 +282,7 @@ test("critical local case-management workflows and server permissions", async ({
   await page.getByLabel("Staff name").fill("Fake Reader");
   await page.getByLabel("Username", { exact: true }).fill("fake.reader");
   await page
-    .getByLabel("Initial password (at least 12 characters)")
+    .getByLabel("Initial password (optional — uses the default password if blank)")
     .fill(password);
   await page.getByLabel("Role", { exact: true }).selectOption("Read Only");
   await page

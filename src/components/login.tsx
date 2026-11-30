@@ -83,7 +83,6 @@ export default function Login({
           <input
             name="password"
             type="password"
-            minLength={setup ? 12 : undefined}
             required
             autoComplete={setup ? "new-password" : "current-password"}
             aria-describedby={!setup ? "password-help" : undefined}

@@ -89,10 +89,6 @@ export async function POST(req: NextRequest) {
               (v.active === "Inactive" || v.role !== "Admin")
             )
               throw new Error("Keep your own administrator account active.");
-            if (v.password && v.password.length < 12)
-              throw new Error(
-                "Use at least 12 characters for the new password.",
-              );
             const email = v.email.trim().toLowerCase() || null;
             if (email)
               await assertStaffIdentifiersAvailable(

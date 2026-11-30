@@ -77,9 +77,9 @@ export async function POST(req: NextRequest) {
         v.setupToken,
         process.env.SETUP_TOKEN,
       );
-      if (v.password.length < 12 || !v.username || !v.name)
+      if (v.password.length < 1 || !v.username || !v.name)
         throw new Error(
-          "Name, username and a password of at least 12 characters are required.",
+          "Name, username and a password are required.",
         );
       user = await db.$transaction(
         async (tx) => {

@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
       .object({
         password: z
           .string()
-          .min(12, "Use at least 12 characters for the default password.")
+          .min(1, "Enter a default password.")
           .max(128),
       })
       .parse(await req.json());

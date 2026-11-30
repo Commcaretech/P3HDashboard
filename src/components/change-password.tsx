@@ -53,7 +53,6 @@ export default function ChangePasswordForm({
         <input
           name="newPassword"
           type="password"
-          minLength={12}
           required
           autoComplete="new-password"
         />
@@ -63,14 +62,13 @@ export default function ChangePasswordForm({
         <input
           name="confirmPassword"
           type="password"
-          minLength={12}
           required
           autoComplete="new-password"
         />
       </label>
       <small>
-        At least 12 characters. Changing your password signs you out on your
-        other devices, but not in this browser.
+        Changing your password signs you out on your other devices, but not
+        in this browser.
       </small>
       {error && (
         <p className="error" role="alert">
