@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { request } from "./common";
-import { Table, Modal } from "./ui";
+import { Table, Modal, Badge } from "./ui";
 type Batch = {
   id: string;
   filename: string;
@@ -70,7 +70,9 @@ export default function ImportHistory({
             "0",
           ),
           cells: [
-            b.createdAt.slice(0, 10),
+            <span className="nowrap" key="date">
+              {b.createdAt.slice(0, 10)}
+            </span>,
             b.filename,
             b.uploadedBy,
             b.createdCount,
@@ -118,8 +120,21 @@ export default function ImportHistory({
               sort: String(r.rowNumber).padStart(8, "0"),
               cells: [
                 r.rowNumber,
-                r.memberId,
-                r.action,
+                <span className="nowrap" key="member-id">
+                  {r.memberId}
+                </span>,
+                <Badge
+                  key="decision"
+                  tone={
+                    r.action === "Skip"
+                      ? "neutral"
+                      : r.action === "Update existing"
+                        ? "info"
+                        : "success"
+                  }
+                >
+                  {r.action}
+                </Badge>,
                 <details key="raw">
                   <summary>Inspect original cells</summary>
                   <pre>{JSON.stringify(r.raw, null, 2)}</pre>

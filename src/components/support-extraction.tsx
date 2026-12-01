@@ -13,8 +13,10 @@ const key = (r: Row) => `${r.personId}:${r.scheme}`;
 
 export default function SupportExtraction({
   onSaved,
+  primaryAction,
 }: {
   onSaved: () => Promise<void>;
+  primaryAction?: React.ReactNode;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -34,23 +36,26 @@ export default function SupportExtraction({
     }
   };
   return (
-    <section>
-      <button
-        className="secondary"
-        disabled={busy}
-        onClick={() =>
-          run(async () => {
-            const result: { rows: Row[] } = await request(
-              "/api/support-extraction",
-              { action: "preview" },
-            );
-            setRows(result.rows);
-            setSelected(result.rows.filter((r) => !r.existing).map(key));
-          })
-        }
-      >
-        {busy ? "Please wait…" : "Extract from member notes"}
-      </button>
+    <>
+      <div className="page-actions">
+        {primaryAction}
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const result: { rows: Row[] } = await request(
+                "/api/support-extraction",
+                { action: "preview" },
+              );
+              setRows(result.rows);
+              setSelected(result.rows.filter((r) => !r.existing).map(key));
+            })
+          }
+        >
+          {busy ? "Please wait…" : "Extract from member notes"}
+        </button>
+      </div>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -141,6 +146,6 @@ export default function SupportExtraction({
           </div>
         </section>
       )}
-    </section>
+    </>
   );
 }

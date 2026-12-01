@@ -1149,18 +1149,20 @@ export default function DashboardApp({
                       Only can view records.
                     </p>
                     {can(u.role, "admin") && (
-                      <button
-                        onClick={() =>
-                          setEdit({
-                            title: "Add staff account",
-                            fields: userFields,
-                            initial: { role: "Staff" },
-                            action: "user",
-                          })
-                        }
-                      >
-                        Add staff account
-                      </button>
+                      <div className="page-actions">
+                        <button
+                          onClick={() =>
+                            setEdit({
+                              title: "Add staff account",
+                              fields: userFields,
+                              initial: { role: "Staff" },
+                              action: "user",
+                            })
+                          }
+                        >
+                          Add staff account
+                        </button>
+                      </div>
                     )}
                     <Table
                       headers={[
@@ -1180,7 +1182,9 @@ export default function DashboardApp({
                           s.username,
                           s.email ?? "?",
                           <Badge key="role">{s.role}</Badge>,
-                          s.active ? "Active" : "Inactive",
+                          <Badge key="status">
+                            {s.active ? "Active" : "Inactive"}
+                          </Badge>,
                           s.role === "Admin" || s.allCentres
                             ? "All centres"
                             : s.allowedCentres.map((c) => c.centre).join(", "),

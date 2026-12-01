@@ -399,7 +399,7 @@ export default function Profile({
                     write ? (
                       <button
                         key="remove"
-                        className="secondary"
+                        className="danger"
                         onClick={() => {
                           if (
                             window.confirm(

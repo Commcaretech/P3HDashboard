@@ -84,6 +84,13 @@ export default function People({
   const change = (v: Record<string, string>) => setF({ ...v, page: "1" });
   return (
     <div className="people-directory">
+      {write && (
+        <div className="page-actions">
+          <button onClick={() => onEdit(undefined, kind)}>
+            + Add {kind === "Member" ? "Caregiver" : "care recipient"}
+          </button>
+        </div>
+      )}
       <div className="section-head">
         <p>
           <strong>
@@ -95,11 +102,6 @@ export default function People({
             ? "Caregiver and member records"
             : "Separate profiles linked to caregivers"}
         </p>
-        {write && (
-          <button onClick={() => onEdit(undefined, kind)}>
-            + Add {kind === "Member" ? "Caregiver" : "care recipient"}
-          </button>
-        )}
       </div>
       <FilterBar
         search={f.q ?? ""}
@@ -204,7 +206,13 @@ export default function People({
           cells: [
             <PersonLink id={p.id} key="name">
               {label(p)}
-              <small>{p.kind === "Member" ? p.memberId : p.alias}</small>
+              <small>
+                {p.kind === "Member" ? (
+                  <span className="nowrap">{p.memberId}</span>
+                ) : (
+                  p.alias
+                )}
+              </small>
             </PersonLink>,
             <div key="contact">
               {p.contactNumber ? (
@@ -212,7 +220,13 @@ export default function People({
               ) : (
                 "Contact not recorded"
               )}
-              <small>{p.memberId || "No P3H ID"}</small>
+              <small>
+                {p.memberId ? (
+                  <span className="nowrap">{p.memberId}</span>
+                ) : (
+                  "No P3H ID"
+                )}
+              </small>
             </div>,
             p.centre || "—",
             (p.kind === "Member" ? p.caregiverLinks : p.recipientLinks)
@@ -245,7 +259,11 @@ export default function People({
               .map((a) => (
                 <span key={a.id}>
                   {a.title}
-                  <small>{(a.snoozedUntil || a.dueDate).slice(0, 10)}</small>
+                  <small>
+                    <span className="nowrap">
+                      {(a.snoozedUntil || a.dueDate).slice(0, 10)}
+                    </span>
+                  </small>
                 </span>
               )),
             write ? (

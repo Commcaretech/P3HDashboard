@@ -71,6 +71,14 @@ export default function Grants({
   );
   return (
     <div className="grants-workspace">
+      {write && (
+        <SupportExtraction
+          onSaved={onSaved}
+          primaryAction={
+            <button onClick={() => onEdit()}>+ Add grant / support</button>
+          }
+        />
+      )}
       <div className="stat-grid grant-metrics">
         {[
           [
@@ -103,12 +111,6 @@ export default function Grants({
           Refreshing grants...
         </p>
       )}
-      {write && (
-        <div className="actions">
-          <button onClick={() => onEdit()}>+ Add grant / support</button>
-        </div>
-      )}
-      {write && <SupportExtraction onSaved={onSaved} />}
       <FilterBar
         search={f.q ?? ""}
         values={f}
@@ -169,7 +171,7 @@ export default function Grants({
                   .map(([name, date]) => (
                     <li key={name}>
                       <strong>{name}</strong>
-                      <span>{day(date)}</span>
+                      <span className="nowrap">{day(date)}</span>
                     </li>
                   ))}
                 <li>
@@ -179,14 +181,20 @@ export default function Grants({
               </ol>
               <p className="preserve">{g.notes}</p>
               <p>
-                {g.resolvedAt
-                  ? `Resolved ${day(g.resolvedAt)}`
-                  : "Open follow-up workflow"}
+                {g.resolvedAt ? (
+                  <>
+                    Resolved{" "}
+                    <span className="nowrap">{day(g.resolvedAt)}</span>
+                  </>
+                ) : (
+                  "Open follow-up workflow"
+                )}
               </p>
               {g.followUps?.map((h) => (
                 <div key={h.id}>
                   <strong>
-                    {day(h.completedAt)} ? {h.outcome}
+                    <span className="nowrap">{day(h.completedAt)}</span> ?{" "}
+                    {h.outcome}
                   </strong>
                   <p>
                     Completed by{" "}
@@ -196,7 +204,10 @@ export default function Grants({
                   </p>
                   <p className="preserve">{h.notes}</p>
                   {h.nextDate && (
-                    <small>Next follow-up: {day(h.nextDate)}</small>
+                    <small>
+                      Next follow-up:{" "}
+                      <span className="nowrap">{day(h.nextDate)}</span>
+                    </small>
                   )}
                 </div>
               ))}
@@ -207,7 +218,10 @@ export default function Grants({
             <Badge key="status" tone={grantStatusTone(g.status)}>
               {g.status}
             </Badge>,
-            `${day(g.nextReviewDate)} / ${day(g.expiryDate)}`,
+            <span key="dates">
+              <span className="nowrap">{day(g.nextReviewDate)}</span> /{" "}
+              <span className="nowrap">{day(g.expiryDate)}</span>
+            </span>,
             g.amount === null ? "—" : `S$${g.amount.toFixed(2)}`,
             g.assigned?.name ??
               d.people.find((p) => p.id === g.personId)?.assigned?.name ??

@@ -382,7 +382,7 @@ export default function Programmes({
             available details. You can adjust the suggested tags at any time.
           </p>
         </div>
-        <div className="row-actions">
+        <div className="page-actions">
           <Link
             className="secondary link-button"
             href={`/matching${f.centre ? `?centre=${encodeURIComponent(f.centre)}` : ""}`}
@@ -615,7 +615,9 @@ export default function Programmes({
                 p.centre || "Shared programme",
                 next ? (
                   <div key="next">
-                    <strong>{next.date}</strong>
+                    <strong>
+                      <span className="nowrap">{next.date}</span>
+                    </strong>
                     <p>
                       {next.startTime} - {next.endTime}
                     </p>

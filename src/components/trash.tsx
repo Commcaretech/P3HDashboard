@@ -19,7 +19,7 @@ export function TrashButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="secondary" onClick={() => setOpen(true)}>
+      <button className="danger" onClick={() => setOpen(true)}>
         Move to Trash
       </button>
       {open && (
@@ -168,6 +168,7 @@ function TrashDialog({
           </label>
           <div className="actions">
             <button
+              className="danger"
               disabled={
                 busy ||
                 !confirmed ||
