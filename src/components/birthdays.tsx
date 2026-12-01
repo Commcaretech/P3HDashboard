@@ -93,8 +93,12 @@ export default function Birthdays({
         <div className="attention-item" key={p.id}>
           <PersonLink id={p.id}>{p.name || p.alias || p.memberId}</PersonLink>
           <span>
-            {p.date.slice(8, 10)}/{p.date.slice(5, 7)} /{" "}
-            {p.days === 0 ? "Today" : `${p.days} days remaining`}
+            {p.date.slice(8, 10)}/{p.date.slice(5, 7)} ·{" "}
+            {p.days === 0
+              ? "Today"
+              : p.days === 1
+                ? "1 day remaining"
+                : `${p.days} days remaining`}
           </span>
           <span>{p.assigned?.name || "Unassigned"}</span>
         </div>

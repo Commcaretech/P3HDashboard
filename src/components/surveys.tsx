@@ -6,6 +6,7 @@ import { useResource } from "./use-resource";
 import { useWorkspaceCache } from "./workspace-cache";
 import { request, useFilters } from "./common";
 import { apiFetch } from "@/lib/client-http";
+import type { BadgeTone } from "@/lib/domain";
 import { Badge, Modal, Table } from "./ui";
 import {
   questionKeys,
@@ -464,7 +465,9 @@ export default function Surveys({
                     b.filename,
                     b.centre,
                     b.language,
-                    dateLabel(b.createdAt),
+                    <span className="nowrap" key="imported">
+                      {dateLabel(b.createdAt)}
+                    </span>,
                     <details key="summary">
                       <summary>View import counts and row outcomes</summary>
                       <pre className="survey-summary">
@@ -494,7 +497,7 @@ export default function Surveys({
                     ({data.total})
                   </h3>
                   {manager && (
-                    <div className="actions">
+                    <div className="page-actions">
                       <button
                         disabled={exporting}
                         className="secondary"
@@ -543,9 +546,19 @@ export default function Surveys({
                         ) : (
                           r.cleanedName || "Name missing"
                         )}
-                        <small>{r.confirmedMemberId || r.matchStatus}</small>
+                        <small>
+                          {r.confirmedMemberId ? (
+                            <span className="nowrap">
+                              {r.confirmedMemberId}
+                            </span>
+                          ) : (
+                            r.matchStatus
+                          )}
+                        </small>
                       </div>,
-                      dateLabel(r.surveyDate),
+                      <span className="nowrap" key="survey-date">
+                        {dateLabel(r.surveyDate)}
+                      </span>,
                       `${r.phase} / ${r.language}`,
                       ...scoreColumns.map((k) => displayScore(r[k])),
                       <Badge key="quality">
@@ -829,11 +842,18 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
                 cells: [
                   `${r.file} / ${r.rowNumber}`,
                   r.cleanedName || "Excluded — identity not retained",
-                  r.surveyDate
-                    ? `${dateLabel(r.surveyDate)} / ${r.phase}`
-                    : r.exclusion
-                      ? "Excluded"
-                      : "Needs date review",
+                  r.surveyDate ? (
+                    <span key="date-phase">
+                      <span className="nowrap">
+                        {dateLabel(r.surveyDate)}
+                      </span>{" "}
+                      / {r.phase}
+                    </span>
+                  ) : r.exclusion ? (
+                    "Excluded"
+                  ) : (
+                    "Needs date review"
+                  ),
                   r.scores ? displayScore(r.scores.overall) : "",
                   r.scores ? displayScore(r.scores.zbi) : "",
                   <div key="status">
@@ -873,6 +893,13 @@ const mappingStatusLabels: Record<string, string> = {
   conflict: "Conflict — not saved",
   unknown: "Unknown member",
   invalid: "Invalid",
+};
+const mappingStatusTones: Record<string, BadgeTone> = {
+  new: "success",
+  already: "info",
+  conflict: "danger",
+  unknown: "warning",
+  invalid: "danger",
 };
 const fileToBase64 = async (file: File) => {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1079,9 +1106,26 @@ function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
                 cells: [
                   r.rowNumber,
                   r.name || "Missing",
-                  r.memberId || "Missing",
-                  r.dob || "Not supplied",
-                  mappingStatusLabels[r.status],
+                  r.memberId ? (
+                    <span className="nowrap" key="member-id">
+                      {r.memberId}
+                    </span>
+                  ) : (
+                    "Missing"
+                  ),
+                  r.dob ? (
+                    <span className="nowrap" key="dob">
+                      {r.dob}
+                    </span>
+                  ) : (
+                    "Not supplied"
+                  ),
+                  <Badge
+                    key="status"
+                    tone={mappingStatusTones[r.status] ?? "neutral"}
+                  >
+                    {mappingStatusLabels[r.status]}
+                  </Badge>,
                   r.reason || "—",
                 ],
               }))}
@@ -1390,7 +1434,7 @@ function SurveyDetailForm({
             be retained.
           </label>
           <button
-            className="secondary"
+            className="danger"
             disabled={busy || !confirmed || !notes.trim()}
             onClick={() => void execute("unlink")}
           >
@@ -1557,7 +1601,7 @@ function SurveyAliases({
           {a.text} — {a.verified ? "Verified" : "Revoked"}{" "}
           {manager && a.verified && (
             <button
-              className="secondary"
+              className="danger"
               disabled={busy || !notes.trim()}
               onClick={() => void save(a.text, false)}
             >

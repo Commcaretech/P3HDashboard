@@ -141,7 +141,9 @@ export default function MyWork({
             ) : (
               "No linked profile"
             ),
-            day(alertDue(a)),
+            <span className="nowrap" key="due">
+              {day(alertDue(a))}
+            </span>,
             a.assigned?.name || "Unassigned",
             <Badge key="status">
               {a.status === "Pending" ? alertGroup(a) : a.status}
@@ -185,7 +187,9 @@ export default function MyWork({
               {label(p)}
             </PersonLink>,
             p.centre,
-            day(p.updatedAt),
+            <span className="nowrap" key="updated">
+              {day(p.updatedAt)}
+            </span>,
           ],
         }))}
       />

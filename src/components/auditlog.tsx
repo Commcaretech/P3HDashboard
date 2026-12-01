@@ -70,9 +70,14 @@ export default function AuditLog({ d: baseData }: { d: Data }) {
           ),
           cells: [
             a.action,
-            `${a.entityType} · ${a.entityId}`,
+            <span key="entity">
+              {a.entityType} ·{" "}
+              <span className="nowrap">{a.entityId}</span>
+            </span>,
             a.user.name,
-            formatSingaporeDateTime(a.timestamp),
+            <span className="nowrap" key="timestamp">
+              {formatSingaporeDateTime(a.timestamp)}
+            </span>,
             a.changes.after && typeof a.changes.after === "object"
               ? Object.keys(a.changes.after)
                   .filter((k) => {

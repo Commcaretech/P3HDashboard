@@ -71,7 +71,7 @@ export default function Alerts({
   return (
     <>
       {write && (
-        <div className="actions">
+        <div className="page-actions">
           <button onClick={() => onCreate()}>+ Create reminder</button>
           <button className="secondary" onClick={() => void action("refresh")}>
             Refresh Alerts
@@ -159,14 +159,17 @@ export default function Alerts({
                       "—"
                     ),
                     <span key="due">
-                      {day(alertDue(a))}
+                      <span className="nowrap">{day(alertDue(a))}</span>
                       {a.snoozedUntil && (
-                        <small>Snoozed · originally {day(a.dueDate)}</small>
+                        <small>
+                          Snoozed · originally{" "}
+                          <span className="nowrap">{day(a.dueDate)}</span>
+                        </small>
                       )}
                     </span>,
                     <Badge key="priority">{a.priority}</Badge>,
                     a.assigned?.name ?? "Unassigned",
-                    a.status,
+                    <Badge key="status">{a.status}</Badge>,
                     write ? (
                       <div key="actions" className="row-actions">
                         {a.status === "Pending" ? (
