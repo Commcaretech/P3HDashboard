@@ -1,0 +1,116 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { createServer } = require("node:http");
+const { spawn } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
+const { once } = require("node:events");
+const { mkdtemp, rm, stat } = require("node:fs/promises");
+const { resolve, join } = require("node:path");
+const { tmpdir } = require("node:os");
+const { _electron: electron } = require("playwright");
+
+test(
+  "Windows Electron window uses its isolated local backend and shuts it down",
+  { timeout: 120_000 },
+  async () => {
+    const profile = await mkdtemp(join(tmpdir(), "P3H test profile "));
+    const executablePath = resolve(
+      "artifacts/desktop/win-unpacked/P3H Dashboard.exe",
+    );
+    const env = { ...process.env, LOCALAPPDATA: profile, APPDATA: profile };
+    delete env.ELECTRON_RUN_AS_NODE;
+  delete env.NODE_OPTIONS;
+  let desktop;
+    let hits = 0;
+    const outside = createServer((_request, response) => {
+      hits++;
+      response.end("outside");
+    });
+    try {
+      await new Promise((done) => outside.listen(0, "127.0.0.1", done));
+      const blocked = "http://127.0.0.1:" + outside.address().port + "/";
+      desktop = await electron.launch({ executablePath, env, timeout: 60_000 });
+      const page = await desktop.firstWindow();
+      await page
+        .getByRole("heading", { name: "Set up your workspace" })
+        .waitFor({ timeout: 90_000 });
+      const origin = new URL(page.url()).origin;
+      assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+      const prefs = await desktop.evaluate(({ BrowserWindow }) => {
+        const preferences =
+          BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();
+        return {
+          nodeIntegration: preferences.nodeIntegration,
+          contextIsolation: preferences.contextIsolation,
+          sandbox: preferences.sandbox,
+        };
+      });
+      assert.deepEqual(prefs, {
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      });
+      assert.equal((await fetch(origin + "/api/auth")).status, 403);
+
+      const duplicate = spawn(executablePath, [], {
+        env,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      const [exitCode] = await once(duplicate, "exit");
+      assert.equal(exitCode, 0);
+
+      const requests = [];
+      page.on("request", (request) => requests.push(request.url()));
+      await page.getByLabel("Your name").fill("Fictional Administrator");
+      await page.getByLabel("Username", { exact: true }).fill("fake-admin");
+      await page
+        .getByLabel("Password", { exact: true })
+        .fill(randomBytes(24).toString("base64url"));
+      await page.getByRole("button", { name: "Create administrator" }).click();
+      await page
+        .getByRole("heading", { name: "P3H Dashboard", exact: true })
+        .waitFor();
+      await page.getByText("Local Edition", { exact: true }).waitFor();
+      await page.getByRole("link", { name: "Account settings", exact: true }).click();
+      await page
+        .getByRole("heading", { name: "Local Data Management" })
+        .waitFor();
+      await page.getByRole("button", { name: "Create backup" }).click();
+      await page.getByText("Verified backup created.").waitFor();
+      assert.ok(requests.length > 0);
+      assert.ok(requests.every((url) => url.startsWith(origin + "/")));
+
+      const fetched = await page.evaluate(
+        (url) =>
+          fetch(url).then(
+            () => true,
+            () => false,
+          ),
+        blocked,
+      );
+      assert.equal(fetched, false);
+      await page.evaluate((url) => {
+        window.location.href = url;
+      }, blocked);
+      await page
+        .getByRole("heading", { name: "Local Data Management" })
+        .waitFor();
+      assert.equal(hits, 0);
+      assert.ok(page.url().startsWith(origin + "/"));
+
+      await desktop.close();
+      desktop = null;
+      await assert.rejects(
+        fetch(origin + "/api/health", { signal: AbortSignal.timeout(3000) }),
+      );
+      assert.ok(
+        (await stat(join(profile, "P3HDashboard", "data", "p3h.db"))).size > 0,
+      );
+    } finally {
+      if (desktop) await desktop.close();
+      outside.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  },
+);

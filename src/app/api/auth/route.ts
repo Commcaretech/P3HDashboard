@@ -30,6 +30,7 @@ export async function GET() {
         setup: user ? false : (await db.user.count()) === 0,
         setupRequiresToken: Boolean(process.env.SETUP_TOKEN),
         hosted: process.env.DATABASE_URL?.startsWith("postgres") ?? false,
+        desktop: process.env.P3H_DESKTOP === "1",
       },
       {
         headers: user
@@ -77,10 +78,10 @@ export async function POST(req: NextRequest) {
         v.setupToken,
         process.env.SETUP_TOKEN,
       );
-      if (v.password.length < 1 || !v.username || !v.name)
-        throw new Error(
-          "Name, username and a password are required.",
-        );
+      if (!v.username || !v.name)
+        throw new Error("Name and username are required.");
+      if (v.password.length < 12)
+        throw new Error("The administrator password must contain at least 12 characters.");
       user = await db.$transaction(
         async (tx) => {
           if (await tx.user.count())

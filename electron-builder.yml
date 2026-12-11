@@ -1,0 +1,40 @@
+appId: org.commcaretech.p3hdashboard
+productName: P3H Dashboard
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+directories:
+  output: ../../artifacts/desktop
+files:
+  - main.cjs
+  - environment.cjs
+  - package.json
+extraResources:
+  - from: ../p3h
+    to: p3h
+    filter:
+      - web/**/*
+      - migration/**/*
+      - backend/**/*
+      - runtime/**/*
+npmRebuild: false
+win:
+  signExecutable: false
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+nsis:
+  artifactName: P3H-Dashboard-Setup-${version}.exe
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+  shortcutName: P3H Dashboard
+portable:
+  artifactName: P3H-Dashboard-Portable-${version}.exe

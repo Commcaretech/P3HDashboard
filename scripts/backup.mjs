@@ -1,4 +1,4 @@
-import { DatabaseSync, backup } from "node:sqlite";
+import { verifiedCopy } from "../desktop/storage.cjs";
 import { mkdirSync, existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -18,14 +18,5 @@ const destination = resolve(
   folder,
   `p3h-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}.db`,
 );
-const db = new DatabaseSync(source, { readOnly: true });
-try {
-  await backup(db, destination);
-  const check = new DatabaseSync(destination, { readOnly: true });
-  if (check.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
-    throw new Error("Backup integrity check failed");
-  check.close();
-  console.log(`Verified local backup: ${destination}`);
-} finally {
-  db.close();
-}
+await verifiedCopy(source, destination);
+console.log(`Verified local backup: ${destination}`);

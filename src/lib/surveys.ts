@@ -373,7 +373,7 @@ export async function surveyCandidates(u: AccessUser, id: string, q: string) {
                   some: { normalized: alias || "__empty__", verified: true },
                 },
               },
-              ...tokens.map((t) => ({ name: searchText(t) })),
+              ...tokens.flatMap((t) => [{ name: searchText(t) }, { alias: searchText(t) }]),
               { memberId: r.submittedName },
             ],
       },
@@ -436,7 +436,9 @@ export async function surveyCandidates(u: AccessUser, id: string, q: string) {
         p.verifiedAliases.some((a) => a.normalized === alias) &&
           "Verified alias matches",
         normaliseAlias(p.name) === alias &&
-          "Name resembles submission (not verified)",
+          "Member name matches the submitted name. Confirm the Member ID.",
+        alias && p.alias && normaliseAlias(p.alias) === alias &&
+          "Member alias matches the submitted name. Confirm the Member ID.",
         p.dob &&
           r.dob &&
           p.dob.toISOString().slice(0, 10) ===

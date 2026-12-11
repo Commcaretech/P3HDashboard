@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
+  ...(process.env.P3H_DESKTOP_BUILD === "1" && {
+    output: "standalone",
+    outputFileTracingIncludes: {
+      "/*": ["./node_modules/.prisma/client/**/*"],
+    },
+  }),
   serverExternalPackages: ["@prisma/client", "exceljs"],
   async headers() {
     return [

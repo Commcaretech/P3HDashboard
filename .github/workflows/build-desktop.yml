@@ -1,0 +1,48 @@
+name: Build P3H Desktop
+on:
+  push:
+    branches: [desktop-edition]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/desktop-edition'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CHECKPOINT_DISABLE: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ELECTRON_BUILDER_COMPRESSION_LEVEL: '3'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          architecture: x64
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run desktop:build
+      - run: npm run test:persistence
+      - run: npm run desktop:smoke
+      - run: npm run desktop:package
+      - run: npm run desktop:window
+      - uses: actions/upload-artifact@v6
+        with:
+          name: P3H-Windows-Installer
+          path: artifacts/desktop/P3H-Dashboard-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v6
+        with:
+          name: P3H-Windows-Portable
+          path: artifacts/desktop/P3H-Dashboard-Portable-*.exe
+          if-no-files-found: error
+          compression-level: 0

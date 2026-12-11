@@ -15,7 +15,7 @@ export class SyncError extends Error {
 }
 export const canSync = (u: AccessUser) => ["Admin", "Manager"].includes(u.role);
 export function syncConfig(env = process.env) {
-  if (env.P3H_SYNC_ENABLED !== "true")
+  if (env.P3H_DESKTOP === "1" || env.P3H_SYNC_ENABLED !== "true")
     throw new SyncError(503, "Programme integration is disabled.");
   let url: URL;
   try {

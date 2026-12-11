@@ -13,6 +13,7 @@ export interface EmailSender {
 }
 export function emailConfigured() {
   return (
+    process.env.P3H_DESKTOP !== "1" &&
     process.env.EMAIL_ENABLED === "true" &&
     Boolean(
       process.env.RESEND_API_KEY &&

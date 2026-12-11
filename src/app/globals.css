@@ -44,7 +44,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family:
-    var(--font-inter, "Inter"),
+    "Inter Variable",
     "Segoe UI",
     -apple-system,
     BlinkMacSystemFont,

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { checkOrigin, errorResponse } from "@/lib/http";
+import { backupBeforeImport } from "@/lib/desktop-data";
 import { db, personInclude } from "@/lib/db";
 import { columns, readWorkbook, parseRow, duplicates } from "@/lib/importer";
 import { savePerson, audit } from "@/lib/records";
@@ -122,6 +123,7 @@ export async function POST(req: NextRequest) {
       })
       .passthrough();
     const rows = body.rows.map((r) => rowSchema.parse(r));
+    if (rows.some((row) => row.action !== "Skip")) await backupBeforeImport("member-import");
     const seen = new Set<string>();
     let created = 0,
       updated = 0,

@@ -5,11 +5,13 @@ export default function Login({
   setup,
   setupRequiresToken = false,
   hosted = false,
+  desktop = false,
   onDone,
 }: {
   setup: boolean;
   setupRequiresToken?: boolean;
   hosted?: boolean;
+  desktop?: boolean;
   onDone: () => Promise<void>;
 }) {
   const [error, setError] = useState(""),
@@ -84,10 +86,12 @@ export default function Login({
             name="password"
             type="password"
             required
+            minLength={setup ? 12 : undefined}
             autoComplete={setup ? "new-password" : "current-password"}
             aria-describedby={!setup ? "password-help" : undefined}
           />
         </label>
+        {setup && <small>Use at least 12 characters.</small>}
         {!setup && (
           <small id="password-help">
             Use your account password. The setup token is only for creating the
@@ -104,7 +108,7 @@ export default function Login({
         </button>
       </form>
       <p className="muted">
-        {hosted ? "Hosted staff workspace" : "Local staff workspace"}
+        {desktop ? "Local Edition" : hosted ? "Hosted staff workspace" : "Local staff workspace"}
       </p>
     </main>
   );

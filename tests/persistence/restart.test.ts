@@ -134,7 +134,7 @@ test(
         headers: { Origin: origin, "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "login",
-          username: "restart.fake",
+          identifier: "restart.fake",
           password,
         }),
       });

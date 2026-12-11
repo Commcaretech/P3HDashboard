@@ -73,8 +73,10 @@ export default function Programmes({
   user,
   onRefresh,
   dataRevision = 0,
+  desktop = false,
 }: {
   dataRevision?: number;
+  desktop?: boolean;
   write: boolean;
   user: Pick<Staff, "role">;
   onRefresh: () => Promise<void>;
@@ -101,6 +103,7 @@ export default function Programmes({
     : null;
   const error = resource.error;
   useEffect(() => {
+    if (desktop) return;
     let active = true;
     request("/api/programmes/sync")
       .then((v) => {
@@ -112,7 +115,7 @@ export default function Programmes({
     return () => {
       active = false;
     };
-  }, [revision, dataRevision]);
+  }, [revision, dataRevision, desktop]);
   const refresh = async () => {
     await onRefresh();
     setRevision((v) => v + 1);
@@ -174,7 +177,7 @@ export default function Programmes({
     values.map((value) => ({ value, label: value }));
   return (
     <div className="programme-catalogue">
-      <section className="panel catalogue-integration" aria-busy={busy}>
+      {!desktop && <section className="panel catalogue-integration" aria-busy={busy}>
         <div className="section-head">
           <div>
             <p className="eyebrow">Programme integration</p>
@@ -340,7 +343,7 @@ export default function Programmes({
             ))}
           </details>
         )}
-      </section>
+      </section>}
       <nav
         className="centre-tabs"
         aria-label="Programme centres"

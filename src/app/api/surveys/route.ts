@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { privateHeaders } from "@/lib/permission-key";
 import { checkOrigin, errorResponse } from "@/lib/http";
+import { backupBeforeImport } from "@/lib/desktop-data";
 import {
   importSurveys,
   listSurveys,
@@ -59,9 +60,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result, { headers: privateHeaders(u) });
     }
     if (v.action === "mapping-confirm") {
+      await backupBeforeImport("survey-mappings");
       const result = await confirmSurveyMappings(u, v);
       return NextResponse.json(result, { headers: privateHeaders(u) });
     }
+    if (v.action === "import") await backupBeforeImport("survey-import");
     const result =
       v.action === "preview"
         ? await previewSurveys(u, v)

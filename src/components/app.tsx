@@ -114,6 +114,7 @@ import {
 } from "./fields";
 import { Editing, request, RequestError } from "./common";
 import Login from "./login";
+import LocalDataSettings from "./local-data-settings";
 import ImportHistory from "./import-history";
 const ImportWizard = dynamic(() => import("./import-wizard"), {
   loading: () => (
@@ -185,6 +186,7 @@ export default function DashboardApp({
       setup: boolean;
       setupRequiresToken?: boolean;
       hosted?: boolean;
+      desktop?: boolean;
     } | null>(null),
     [data, setData] = useState<Data | null>(null),
     [dataSection, setDataSection] = useState(""),
@@ -221,7 +223,7 @@ export default function DashboardApp({
     setEdit(null);
     setNotice("");
     setError("");
-    setAuth({ user: null, setup: false });
+    setAuth((current) => current && { ...current, user: null, setup: false });
   }, [cache]);
   const authenticate = useCallback(async () => {
     try {
@@ -497,6 +499,7 @@ export default function DashboardApp({
         setup={auth.setup}
         setupRequiresToken={auth.setupRequiresToken}
         hosted={auth.hosted}
+        desktop={auth.desktop}
         onDone={authenticate}
       />
     );
@@ -875,7 +878,7 @@ export default function DashboardApp({
             {children}
             <div className="page-head" key={`${section}:${recordId}`}>
               <div>
-                <p className="eyebrow">P3H MANAGEMENT</p>
+                <p className="eyebrow">{auth.desktop ? "Local Edition" : "P3H MANAGEMENT"}</p>
                 <h1>{title}</h1>
                 <p className="muted">
                   {section === "dashboard"
@@ -1072,6 +1075,7 @@ export default function DashboardApp({
                 )}
                 {section === "programmes" && (
                   <Programmes
+                    desktop={auth.desktop}
                     dataRevision={revision}
                     write={write}
                     user={u}
@@ -1130,9 +1134,10 @@ export default function DashboardApp({
                 {section === "audit" && <AuditLog d={data} />}
                 {section === "settings" && (
                   <section className="panel">
-                    {can(u.role, "admin") && (
+                    {!auth.desktop && can(u.role, "admin") && (
                       <NotificationSettings staff={data.staff} />
                     )}
+                    {auth.desktop && can(u.role, "admin") && <LocalDataSettings />}
                     {can(u.role, "admin") && <DefaultPasswordSettings />}
                     <section className="panel">
                       <h2>Change my password</h2>
@@ -1318,6 +1323,7 @@ export default function DashboardApp({
                         ],
                       }))}
                     />
+                    {!auth.desktop && <>
                     <h2>Data and backups</h2>
                     <p>
                       {auth.hosted ? (
@@ -1337,6 +1343,7 @@ export default function DashboardApp({
                         ? "For a data export, a restore, or access changes, contact your administrator."
                         : "Follow the README for hosting, access controls and backup instructions."}
                     </p>
+                    </>}
                   </section>
                 )}
                 {section === "search" && <SearchPage d={data} />}
