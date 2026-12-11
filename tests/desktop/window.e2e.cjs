@@ -19,8 +19,8 @@ test(
     );
     const env = { ...process.env, LOCALAPPDATA: profile, APPDATA: profile };
     delete env.ELECTRON_RUN_AS_NODE;
-  delete env.NODE_OPTIONS;
-  let desktop;
+    delete env.NODE_OPTIONS;
+    let desktop;
     let hits = 0;
     const outside = createServer((_request, response) => {
       hits++;
@@ -72,7 +72,9 @@ test(
         .getByRole("heading", { name: "P3H Dashboard", exact: true })
         .waitFor();
       await page.getByText("Local Edition", { exact: true }).waitFor();
-      await page.getByRole("link", { name: "Account settings", exact: true }).click();
+      await page
+        .getByRole("link", { name: "Account settings", exact: true })
+        .click();
       await page
         .getByRole("heading", { name: "Local Data Management" })
         .waitFor();
@@ -90,14 +92,32 @@ test(
         blocked,
       );
       assert.equal(fetched, false);
-      await page.evaluate((url) => {
-        window.location.href = url;
+      const navigation = await desktop.evaluate(({ BrowserWindow }, url) => {
+        const contents = BrowserWindow.getAllWindows()[0].webContents;
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("Missing navigation event.")),
+            5000,
+          );
+          contents.once("will-frame-navigate", (event) => {
+            clearTimeout(timer);
+            resolve({
+              target: event.url,
+              prevented: event.defaultPrevented,
+              current: contents.getURL(),
+            });
+          });
+          contents
+            .executeJavaScript(
+              `window.location.href = ${JSON.stringify(url)}; void 0`,
+            )
+            .catch(reject);
+        });
       }, blocked);
-      await page
-        .getByRole("heading", { name: "Local Data Management" })
-        .waitFor();
+      assert.equal(navigation.target, blocked);
+      assert.equal(navigation.prevented, true);
+      assert.ok(navigation.current.startsWith(origin + "/"));
       assert.equal(hits, 0);
-      assert.ok(page.url().startsWith(origin + "/"));
 
       await desktop.close();
       desktop = null;
