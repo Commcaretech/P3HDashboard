@@ -3,7 +3,11 @@ const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { isAbsolute, join } = require("node:path");
 const { mkdirSync } = require("node:fs");
-const { localEnvironment, sqliteUrl } = require("./environment.cjs");
+const {
+  localEnvironment,
+  sqliteUrl,
+  desktopProgrammeEnvironment,
+} = require("./environment.cjs");
 
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
@@ -168,6 +172,7 @@ function run() {
           cwd: resources,
           env: {
             ...localEnvironment(),
+            ...desktopProgrammeEnvironment(),
             DATABASE_URL: sqliteUrl(databasePath),
             P3H_DESKTOP_KEY: key,
           },

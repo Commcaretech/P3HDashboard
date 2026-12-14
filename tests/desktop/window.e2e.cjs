@@ -72,6 +72,18 @@ test(
         .getByRole("heading", { name: "P3H Dashboard", exact: true })
         .waitFor();
       await page.getByText("Local Edition", { exact: true }).waitFor();
+      await page.getByRole("link", { name: "Programmes", exact: true }).click();
+      await page
+        .getByRole("heading", { name: "ActivityHub", exact: true })
+        .waitFor();
+      const sync = page.getByRole("button", { name: "Sync Now", exact: true });
+      await sync.waitFor();
+      assert.equal(await sync.isDisabled(), true);
+      await page
+        .getByText(
+          "ActivityHub sync is off. Ask IT to configure the approved integration service.",
+        )
+        .waitFor();
       await page
         .getByRole("link", { name: "Account settings", exact: true })
         .click();

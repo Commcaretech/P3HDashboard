@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
+const { createServer } = require("node:https");
 const { randomBytes, randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const {
@@ -8,13 +9,14 @@ const {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   rename,
   rm,
   symlink,
 } = require("node:fs/promises");
 const { DatabaseSync } = require("node:sqlite");
 const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+const { dirname, join, resolve } = require("node:path");
 const Excel = require("exceljs");
 require("tsx/cjs");
 const { surveyHeaders } = require("../../src/lib/survey-parser.ts");
@@ -28,15 +30,22 @@ const { inspectDatabase } = require("../../desktop/storage.cjs");
 const resources = resolve(".desktop/p3h");
 const password = randomBytes(24).toString("base64url");
 
-async function launch(database, version = "1.0.0") {
+async function launch(database, version = "1.0.0", { env, preload } = {}) {
   const key = randomBytes(32).toString("hex");
   const child = spawn(
     join(resources, "runtime", "node.exe"),
-    [join(resources, "backend", "backend.cjs"), resources, database, version],
+    [
+      ...(preload ? ["--require", preload] : []),
+      join(resources, "backend", "backend.cjs"),
+      resources,
+      database,
+      version,
+    ],
     {
       cwd: resources,
       env: {
         ...localEnvironment(),
+        ...env,
         DATABASE_URL: sqliteUrl(database),
         P3H_DESKTOP_KEY: key,
       },
@@ -342,6 +351,199 @@ test(
       assert.ok(saved);
       assert.ok(!inspectDatabase(join(backups, saved)).has(latest));
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "staged desktop uses a scoped HTTPS broker and keeps its SQLite catalogue offline",
+  { timeout: 140_000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "P3H fictional catalogue "));
+    let app, server;
+    try {
+      const cert = join(root, "test-cert.pem");
+      const key = join(root, "test-key.pem");
+      const gitRoot = dirname(
+        dirname(
+          dirname(
+            execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
+          ),
+        ),
+      );
+      execFileSync(
+        join(gitRoot, "mingw64", "bin", "openssl.exe"),
+        [
+          "req",
+          "-x509",
+          "-newkey",
+          "rsa:2048",
+          "-nodes",
+          "-days",
+          "1",
+          "-keyout",
+          key,
+          "-out",
+          cert,
+          "-subj",
+          "/CN=catalogue.example.test",
+          "-addext",
+          "subjectAltName=DNS:catalogue.example.test",
+        ],
+        { stdio: "ignore" },
+      );
+
+      const programme = (name, key) => ({
+        sourceProgrammeKey: key,
+        name,
+        centreId: "GLOW_BB",
+        category: "Exercise",
+        programmeType: "Fitness",
+        sourceStatus: "scheduled",
+        sourceUpdatedAt: null,
+        recurrence: null,
+        fragmentIndex: 0,
+        fragmentCount: 1,
+        occurrences: [],
+        scheduleTemplates: [],
+      });
+      const requests = [];
+      const accessToken = randomBytes(32).toString("hex");
+      let result = "success";
+      server = createServer(
+        { key: await readFile(key), cert: await readFile(cert) },
+        (req, res) => {
+          const url = new URL(req.url, "https://catalogue.example.test");
+          const cursor = url.searchParams.get("cursor");
+          requests.push({
+            method: req.method,
+            path: url.pathname,
+            query: [...url.searchParams.keys()],
+            cursor,
+            correctAuth: req.headers.authorization === "Bearer " + accessToken,
+            master: Boolean(req.headers["x-p3h-sync-token"]),
+            local: Boolean(
+              req.headers.cookie ||
+              req.headers.origin ||
+              req.headers["x-p3h-desktop-key"],
+            ),
+          });
+          if (result === "timeout") return;
+          if (result === "expired")
+            return res.writeHead(401).end("internal broker diagnostic");
+          res.writeHead(200, { "Content-Type": "application/json" }).end(
+            JSON.stringify({
+              version: 1,
+              source: "program-spacebooking",
+              generatedAt: new Date().toISOString(),
+              items: cursor
+                ? [programme("Fictional Walking", "walking")]
+                : [programme("Fictional Balance", "balance")],
+              page: {
+                hasMore: !cursor,
+                nextCursor: cursor ? null : "next-test-page",
+              },
+            }),
+          );
+        },
+      );
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+      const database = join(root, "data", "p3h.db");
+      const identity = {
+        name: "Fictional Programme Admin",
+        username: "fake-programme-admin",
+      };
+      app = await launch(database, "1.1.0", {
+        preload: resolve("tests/desktop/fictional-broker-network.cjs"),
+        env: {
+          NODE_EXTRA_CA_CERTS: cert,
+          P3H_TEST_BROKER_PORT: String(server.address().port),
+          P3H_DESKTOP_PROGRAMME_SYNC: "true",
+          P3H_DESKTOP_PROGRAMME_BROKER_URL:
+            "https://catalogue.example.test/catalogue",
+          P3H_DESKTOP_PROGRAMME_ACCESS_TOKEN: accessToken,
+          P3H_DESKTOP_PROGRAMME_TOKEN_EXPIRES_AT: new Date(
+            Date.now() + 600000,
+          ).toISOString(),
+          P3H_SYNC_SHARED_SECRET: randomBytes(32).toString("hex"),
+        },
+      });
+      assert.equal(app.status, "ready", app.diagnostics());
+      await app.request("/api/auth", {
+        action: "setup",
+        ...identity,
+        password,
+      });
+      const before = await (await app.request("/api/programmes/sync")).json();
+      assert.equal(before.configuration, "Configured");
+      assert.equal(before.lastSuccess, null);
+      await app.request("/api/programmes/catalogue");
+      assert.equal(requests.length, 0);
+
+      const first = await (
+        await app.request("/api/programmes/sync", {})
+      ).json();
+      assert.equal(first.created, 2);
+      assert.deepEqual(
+        requests.map((request) => request.cursor),
+        [null, "next-test-page"],
+      );
+      for (const request of requests) {
+        assert.equal(request.path, "/catalogue");
+        assert.equal(request.method, "GET");
+        assert.deepEqual(
+          request.query,
+          request.cursor ? ["limit", "cursor"] : ["limit"],
+        );
+        assert.equal(request.correctAuth, true);
+        assert.equal(request.master, false);
+        assert.equal(request.local, false);
+      }
+
+      result = "expired";
+      const refused = await (
+        await app.request("/api/programmes/sync", {}, 502)
+      ).text();
+      assert.match(refused, /rejected the integration credentials/);
+      assert.doesNotMatch(refused, /internal broker diagnostic/);
+      result = "timeout";
+      const offline = await (
+        await app.request("/api/programmes/sync", {}, 502)
+      ).text();
+      assert.match(offline, /Saved programmes are still available/);
+      await app.stop();
+
+      app = await launch(database);
+      assert.equal(app.status, "ready", app.diagnostics());
+      await app.request("/api/auth", {
+        action: "login",
+        identifier: identity.username,
+        password,
+      });
+      const status = await (await app.request("/api/programmes/sync")).json();
+      assert.match(status.configuration, /sync is off/);
+      assert.ok(status.lastSuccess);
+      assert.equal(
+        status.history.filter((run) => run.status === "Failed").length,
+        2,
+      );
+      assert.doesNotMatch(JSON.stringify(status), /catalogue.example.test/);
+      const catalogue = await (
+        await app.request("/api/programmes/catalogue")
+      ).json();
+      assert.deepEqual(
+        catalogue.rows.map((p) => [p.name, p.centre, p.registrationStatus]),
+        [
+          ["Fictional Balance", "GLOW Bukit Batok", "Unverified"],
+          ["Fictional Walking", "GLOW Bukit Batok", "Unverified"],
+        ],
+      );
+      assert.equal(requests.length, 4);
+    } finally {
+      if (app) await app.stop();
+      if (server) await new Promise((resolve) => server.close(resolve));
       await rm(root, { recursive: true, force: true });
     }
   },

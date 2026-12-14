@@ -1079,6 +1079,15 @@ export default function DashboardApp({
                     dataRevision={revision}
                     write={write}
                     user={u}
+                    onSynced={() =>
+                      cache.invalidate(
+                        (key) =>
+                          key.startsWith("resource:programmes:") ||
+                          key.startsWith("data:matching:") ||
+                          key.startsWith("data:people:") ||
+                          key === "data:options:",
+                      )
+                    }
                     onRefresh={() => {
                       invalidate("programme");
                       return load(true);

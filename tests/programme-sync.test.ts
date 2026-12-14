@@ -155,6 +155,7 @@ test("first import, idempotency, changes, cancellation and local ownership prese
   const changed = item();
   changed.name = "Renamed";
   changed.occurrences[0].venue = "New hall";
+  changed.occurrences[0].sessionDate = "2099-12-02";
   changed.occurrences.push(occ("o2"));
   const third = await syncProgrammes(u, db, feed([changed]));
   assert.equal(third.updated, 1);
@@ -171,6 +172,14 @@ test("first import, idempotency, changes, cancellation and local ownership prese
     "cancelled",
   );
   assert.equal(p.name, "Renamed");
+  assert.equal(
+    p.external?.occurrences.find((o) => o.sourceKey === "o1")?.date,
+    "2099-12-02",
+  );
+  assert.equal(
+    p.external?.occurrences.find((o) => o.sourceKey === "o1")?.venue,
+    "New hall",
+  );
   assert.equal(await db.programme.count({ where: { id: manual.id } }), 1);
   await clearRate(u.id);
   await syncProgrammes(u, db, feed([]));

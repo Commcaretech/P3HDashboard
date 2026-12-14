@@ -88,10 +88,7 @@ export async function GET() {
       configuration =
         e instanceof SyncError ? e.message : "Configuration unavailable";
     }
-    const programmes = await db.programme.findMany({
-      where: { AND: [programmeScope(u), { external: { isNot: null } }] },
-      include: programmeInclude,
-    });
+    const desktop = process.env.P3H_DESKTOP === "1";
     const history = await db.programmeSyncRun.findMany({
       where: unrestricted(u) ? {} : { userId: u.id },
       orderBy: { startedAt: "desc" },
@@ -107,21 +104,42 @@ export async function GET() {
     const lock = await db.programmeSyncLock.findUnique({
       where: { id: "program-spacebooking" },
     });
+    // The desktop catalogue endpoint already supplies the programme metrics.
+    // Status only needs the most recent scoped local timestamp.
+    const saved =
+      !lastSuccess && desktop
+        ? await db.externalProgramme.findFirst({
+            where: { programme: programmeScope(u) },
+            orderBy: { lastSyncAt: "desc" },
+            select: { lastSyncAt: true },
+          })
+        : null;
+    const programmes = desktop
+      ? null
+      : await db.programme.findMany({
+          where: { AND: [programmeScope(u), { external: { isNot: null } }] },
+          include: programmeInclude,
+        });
     return reply({
       configuration,
       canSync: canSync(u),
       running: Boolean(lock && lock.expiresAt > new Date()),
-      imported: programmes.length,
-      upcoming: programmes.reduce(
-        (n, p) => n + confirmedOccurrences(p).length,
-        0,
-      ),
-      concerns: programmes.filter(schedulingConcern).length,
-      review: programmes.filter(needsReview).length,
+      ...(programmes
+        ? {
+            imported: programmes.length,
+            upcoming: programmes.reduce(
+              (n, p) => n + confirmedOccurrences(p).length,
+              0,
+            ),
+            concerns: programmes.filter(schedulingConcern).length,
+            review: programmes.filter(needsReview).length,
+          }
+        : {}),
       lastSuccess:
         lastSuccess?.finishedAt ??
+        saved?.lastSyncAt ??
         programmes
-          .map((p) => p.external!.lastSyncAt)
+          ?.map((p) => p.external!.lastSyncAt)
           .sort((a, b) => b.getTime() - a.getTime())[0] ??
         null,
       history: history.map((r) => ({

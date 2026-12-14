@@ -1,8 +1,8 @@
 const { createServer } = require("node:http");
 const { timingSafeEqual } = require("node:crypto");
 const { join } = require("node:path");
-const { Socket } = require("node:net");
-const { sqliteUrl } = require("./environment.cjs");
+const { sqliteUrl, programmeEnvironmentKeys } = require("./environment.cjs");
+const { installDesktopNetworkGuard } = require("./programme-network.cjs");
 const { initializeDatabase } = require("./initialize.cjs");
 
 const host = "127.0.0.1";
@@ -20,22 +20,8 @@ if (
 }
 process.on("disconnect", () => process.exit(0));
 
-// Guard Node HTTP, HTTPS and fetch socket connections in this dedicated child.
-const connect = Socket.prototype.connect;
-Socket.prototype.connect = function (...args) {
-  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
-  if (
-    !first ||
-    typeof first !== "object" ||
-    first.path ||
-    first.host !== host
-  ) {
-    throw new Error(
-      "Desktop backend connections are restricted to IPv4 loopback.",
-    );
-  }
-  return connect.apply(this, args);
-};
+installDesktopNetworkGuard(host);
+for (const key of programmeEnvironmentKeys) delete process.env[key];
 
 async function start() {
   await initializeDatabase(databasePath, resources);

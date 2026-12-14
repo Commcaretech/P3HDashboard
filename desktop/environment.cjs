@@ -46,4 +46,23 @@ function localEnvironment() {
   };
 }
 
-module.exports = { sqliteUrl, localEnvironment };
+const programmeEnvironmentKeys = [
+  "P3H_DESKTOP_PROGRAMME_SYNC",
+  "P3H_DESKTOP_PROGRAMME_BROKER_URL",
+  "P3H_DESKTOP_PROGRAMME_ACCESS_TOKEN",
+  "P3H_DESKTOP_PROGRAMME_TOKEN_EXPIRES_AT",
+];
+
+function desktopProgrammeEnvironment(env = process.env) {
+  if (env.P3H_DESKTOP_PROGRAMME_SYNC !== "true") return {};
+  return Object.fromEntries(
+    programmeEnvironmentKeys.map((key) => [key, env[key]]),
+  );
+}
+
+module.exports = {
+  sqliteUrl,
+  localEnvironment,
+  desktopProgrammeEnvironment,
+  programmeEnvironmentKeys,
+};

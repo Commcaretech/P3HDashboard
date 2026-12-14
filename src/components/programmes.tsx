@@ -72,6 +72,7 @@ export default function Programmes({
   onArchive,
   user,
   onRefresh,
+  onSynced,
   dataRevision = 0,
   desktop = false,
 }: {
@@ -80,6 +81,7 @@ export default function Programmes({
   write: boolean;
   user: Pick<Staff, "role">;
   onRefresh: () => Promise<void>;
+  onSynced: () => void;
   onEdit: (p?: Programme) => void;
   onArchive: (p: Programme) => void;
 }) {
@@ -103,7 +105,6 @@ export default function Programmes({
     : null;
   const error = resource.error;
   useEffect(() => {
-    if (desktop) return;
     let active = true;
     request("/api/programmes/sync")
       .then((v) => {
@@ -115,22 +116,30 @@ export default function Programmes({
     return () => {
       active = false;
     };
-  }, [revision, dataRevision, desktop]);
+  }, [dataRevision]);
   const refresh = async () => {
     await onRefresh();
     setRevision((v) => v + 1);
   };
   const sync = async () => {
-    if (inFlight.current) return;
+    if (
+      inFlight.current ||
+      !info?.canSync ||
+      info.configuration !== "Configured"
+    )
+      return;
     inFlight.current = true;
     setBusy(true);
     setMessage("");
     try {
       const r = await request("/api/programmes/sync", {});
       setMessage(
-        `Imported ${r.created}; updated ${r.updated}; unchanged ${r.unchanged}; skipped ${r.skipped}.`,
+        desktop
+          ? `Sync completed. ${r.created} new, ${r.updated} updated, ${r.unchanged} unchanged, ${r.skipped} skipped.`
+          : `Imported ${r.created}; updated ${r.updated}; unchanged ${r.unchanged}; skipped ${r.skipped}.`,
       );
-      await refresh();
+      onSynced();
+      setRevision((v) => v + 1);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Sync failed. Please retry.");
     } finally {
@@ -177,13 +186,15 @@ export default function Programmes({
     values.map((value) => ({ value, label: value }));
   return (
     <div className="programme-catalogue">
-      {!desktop && <section className="panel catalogue-integration" aria-busy={busy}>
+      <section className="panel catalogue-integration" aria-busy={busy}>
         <div className="section-head">
           <div>
             <p className="eyebrow">Programme integration</p>
-            <h2>Program-SpaceBooking</h2>
+            <h2>{desktop ? "ActivityHub" : "Program-SpaceBooking"}</h2>
             <p className="muted">
-              {info?.configuration || "Checking connection configuration..."}
+              {info?.configuration === "Configured" && desktop
+                ? "Ready to sync"
+                : (info?.configuration ?? "Checking sync status...")}
             </p>
           </div>
           <div className="row-actions">
@@ -215,7 +226,9 @@ export default function Programmes({
               <button
                 className="secondary"
                 onClick={() =>
-                  void request("/api/programmes/sync").then(setInfo)
+                  void request("/api/programmes/sync")
+                    .then(setInfo)
+                    .catch(() => setMessage("Sync status could not be loaded."))
                 }
               >
                 Refresh sync status
@@ -275,9 +288,9 @@ export default function Programmes({
           </button>
         </div>
         <p className="muted">
-          Sync Now imports programmes and makes them available for automatic
-          interest matching. No review form or extra programme fields are
-          required.
+          {desktop
+            ? "New updates require a connection to the approved ActivityHub service. Saved programmes and interest suggestions remain available offline."
+            : "Sync Now imports programmes for interest matching. Staff can view interest suggestions before completing a suitability review."}
         </p>
         {Boolean(counts?.concerns) && (
           <details className="notice">
@@ -343,7 +356,7 @@ export default function Programmes({
             ))}
           </details>
         )}
-      </section>}
+      </section>
       <nav
         className="centre-tabs"
         aria-label="Programme centres"

@@ -14,8 +14,32 @@ export class SyncError extends Error {
   }
 }
 export const canSync = (u: AccessUser) => ["Admin", "Manager"].includes(u.role);
-export function syncConfig(env = process.env) {
-  if (env.P3H_DESKTOP === "1" || env.P3H_SYNC_ENABLED !== "true")
+type DesktopProgrammeFeed = {
+  expiresAt: number;
+  fetchPage: (cursor: string | null, signal: AbortSignal) => Promise<Response>;
+};
+type FeedConfig =
+  { url: URL; secret: string } | Pick<DesktopProgrammeFeed, "fetchPage">;
+
+export function syncConfig(env = process.env): FeedConfig {
+  if (env.P3H_DESKTOP === "1") {
+    const broker = Reflect.get(
+      globalThis,
+      Symbol.for("p3h.desktop.programme-feed"),
+    ) as DesktopProgrammeFeed | undefined;
+    if (!broker)
+      throw new SyncError(
+        503,
+        "ActivityHub sync is off. Ask IT to configure the approved integration service.",
+      );
+    if (broker.expiresAt <= Date.now())
+      throw new SyncError(
+        503,
+        "The ActivityHub access token expired. Ask IT to refresh it.",
+      );
+    return { fetchPage: broker.fetchPage };
+  }
+  if (env.P3H_SYNC_ENABLED !== "true")
     throw new SyncError(503, "Programme integration is disabled.");
   let url: URL;
   try {
@@ -151,25 +175,41 @@ export async function fetchCatalogue(
   let diagnostics: z.infer<typeof diagnosticsSchema> | undefined;
   let rulesVersion: number | undefined;
   for (let page = 0; page < 50; page++) {
-    const url = new URL(config.url);
-    url.searchParams.set("limit", "100");
-    if (cursor) url.searchParams.set("cursor", cursor);
+    const pageSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
     let data: z.infer<typeof pageSchema>;
     try {
-      const response = await fetcher(url, {
-        method: "GET",
-        headers: {
-          "x-p3h-sync-token": config.secret,
-          Accept: "application/json",
-        },
-        redirect: "error",
-        cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-      });
+      let response: Response;
+      if ("fetchPage" in config) {
+        response = await config.fetchPage(cursor, pageSignal).catch(() => {
+          throw new SyncError(
+            502,
+            "ActivityHub could not be reached. Check your internet connection and try again. Saved programmes are still available.",
+          );
+        });
+      } else {
+        const url = new URL(config.url);
+        url.searchParams.set("limit", "100");
+        if (cursor) url.searchParams.set("cursor", cursor);
+        response = await fetcher(url, {
+          method: "GET",
+          headers: {
+            "x-p3h-sync-token": config.secret,
+            Accept: "application/json",
+          },
+          redirect: "error",
+          cache: "no-store",
+          signal: pageSignal,
+        });
+      }
+      if (response.status === 409)
+        throw new SyncError(
+          502,
+          "The ActivityHub catalogue changed during sync. Retry from the beginning. Saved programmes are still available.",
+        );
       if (!response.ok)
         throw new SyncError(
           502,
-          response.status === 401
+          response.status === 401 || response.status === 403
             ? "Programme source rejected the integration credentials."
             : "Programme source is unavailable. Retry later.",
         );
@@ -386,7 +426,10 @@ export async function syncProgrammes(
         const totals = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
         const seen: string[] = [];
         for (const value of items) {
-          const centre = sourceCentres[value.centreId ?? ""];
+          const centreId = value.centreId ?? "";
+          const centre = Object.hasOwn(sourceCentres, centreId)
+            ? sourceCentres[centreId]
+            : undefined;
           if (!centre) {
             totals.skipped++;
             continue;
@@ -487,7 +530,10 @@ export async function syncProgrammes(
             )
             .digest("hex");
           const changed =
-            !old || old.fingerprint !== fingerprint || old.missing;
+            !old ||
+            old.fingerprint !== fingerprint ||
+            old.missing ||
+            old.programmeType !== (value.programmeType ?? "");
           const now = new Date();
           const p =
             old?.programme ??
@@ -576,10 +622,11 @@ export async function syncProgrammes(
             },
             update: {},
           });
+          const priorOccurrences = new Map(
+            old?.occurrences.map((o) => [o.sourceKey, o]),
+          );
           for (const o of schedule) {
-            const prior = old?.occurrences.find(
-              (previous) => previous.sourceKey === o.occurrenceKey,
-            );
+            const prior = priorOccurrences.get(o.occurrenceKey);
             const visibilityKnown =
               Boolean(o.sourceVisibility) ||
               Boolean(

@@ -30,7 +30,7 @@ Open **Actions → Build P3H Desktop** and select the successful run for your co
 4. In **Import Data**, map **Name** and **Member ID**. In **Surveys & Outcomes**, review uncertain matches against a verified Member ID in the relevant centre. Staff can confirm mappings for later use.
 5. Before an update, create and verify a backup. Close P3H, install the new approved release, reopen it and check the version and expected records.
 
-Windows profiles have independent databases. Updates use the same local data directory. There is no automatic updater or synchronization across Windows accounts, devices or the hosted system.
+Windows profiles have independent databases. Updates use the same local data directory. There is no automatic updater or record synchronization across Windows accounts, devices or the hosted system. The optional ActivityHub catalogue uses a separate, read-only integration. [Configure desktop programme sync](desktop-programme-sync.md)
 
 ## Local data and recovery
 
@@ -45,6 +45,6 @@ If startup fails, close P3H and keep the data folder, any journal files, and all
 
 ## Verification and rollout
 
-The Windows workflow runs automated app, staged-backend and unpacked Electron window tests using fictional records. The backend binds to IPv4 loopback, starts without inherited cloud credentials, and restricts Node socket connections to loopback. The Electron renderer restricts web requests and navigation to its local origin. Desktop mode disables email, the programme feed, telemetry, remote crash reporting and remote font requests.
+The Windows workflow runs automated app, staged-backend and unpacked Electron window tests using fictional records. The backend binds to IPv4 loopback, starts without inherited cloud credentials, and restricts Node socket connections to loopback except for manual programme catalogue reads through a configured ActivityHub integration service. The Electron renderer restricts web requests and navigation to its local origin. Email, telemetry, remote crash reporting and remote font requests remain disabled in desktop mode.
 
 Before staff rollout, test the IT-approved installer on a representative Windows x64 device with no separate Node.js installation. Verify shortcuts, first launch, disconnected imports and exports, reboot, an in-place upgrade, restore from approved storage, and isolation between two Windows accounts. Have IT verify network traffic on the finished application. Keep operational databases, backups, real survey files and credentials out of source control and CI. Obtain technical verification and organisational approval before handling personal data.
