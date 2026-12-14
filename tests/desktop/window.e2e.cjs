@@ -104,6 +104,18 @@ test(
       await page
         .getByRole("heading", { name: "Local Data Management" })
         .waitFor();
+      const staffTags = page.getByRole("region", {
+        name: "Staff tag mappings",
+      });
+      await staffTags
+        .getByLabel("Centre", { exact: true })
+        .fill("Fictional Centre");
+      await staffTags.getByLabel("Staff tag", { exact: true }).fill("FAK");
+      await staffTags
+        .getByLabel("Staff account", { exact: true })
+        .selectOption({ label: "Fictional Administrator" });
+      await staffTags.getByRole("button", { name: "Save mapping" }).click();
+      await staffTags.getByText("Staff tag mapping saved.").waitFor();
       await page.getByRole("button", { name: "Create backup" }).click();
       await page.getByText("Verified backup created.").waitFor();
       assert.ok(requests.length > 0);

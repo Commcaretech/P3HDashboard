@@ -15,6 +15,7 @@ import { db, personInclude } from "@/lib/db";
 import { columns, readWorkbook, parseRow, duplicates } from "@/lib/importer";
 import { savePerson, audit } from "@/lib/records";
 import { personSchema } from "@/lib/domain";
+import { staffTagContext } from "@/lib/staff-tags";
 export async function POST(req: NextRequest) {
   try {
     checkOrigin(req);
@@ -63,9 +64,10 @@ export async function POST(req: NextRequest) {
       );
       const existing = await db.person.findMany({
         where: { memberId: { in: parsed.map((r) => r.memberId) } },
-        include: personInclude,
+        include: { ...personInclude, assigned: { select: { name: true } } },
       });
       const byMemberId = new Map(existing.map((p) => [p.memberId, p]));
+      const staffTags = await staffTagContext(db, user);
       for (const r of parsed) {
         const p = byMemberId.get(r.memberId);
         if (
@@ -85,6 +87,8 @@ export async function POST(req: NextRequest) {
         }
         if (p) {
           r.existingId = p.id;
+          r.currentAssigneeId = p.assignedId;
+          r.currentAssigneeName = p.assigned?.name;
           r.action = "Skip";
           r.warnings.push(
             "Existing Member ID — compare and choose update or skip",
@@ -106,6 +110,10 @@ export async function POST(req: NextRequest) {
           };
         }
       }
+      for (const row of parsed) {
+        if (!row.errors.length)
+          row.staffTag = staffTags.resolve(row.centre, row.tags);
+      }
       return NextResponse.json({ rows: parsed });
     }
     const rowSchema = z
@@ -120,16 +128,25 @@ export async function POST(req: NextRequest) {
         recipientConditions: z.string().max(10000).optional(),
         assessmentOwner: z.enum(["", "Member", "Care Recipient"]).default(""),
         zbi: z.string().default(""),
+        staffTag: z
+          .object({
+            match: z.object({ id: z.string(), name: z.string() }).nullable(),
+            issue: z.string(),
+          })
+          .optional(),
+        applyMappedStaff: z.boolean().optional(),
       })
       .passthrough();
     const rows = body.rows.map((r) => rowSchema.parse(r));
-    if (rows.some((row) => row.action !== "Skip")) await backupBeforeImport("member-import");
+    if (rows.some((row) => row.action !== "Skip"))
+      await backupBeforeImport("member-import");
     const seen = new Set<string>();
     let created = 0,
       updated = 0,
       skipped = 0;
     const batch = await db.$transaction(
       async (tx) => {
+        const staffTags = await staffTagContext(tx, user);
         const batch = await tx.importBatch.create({
           data: { filename: body.filename, userId: user.id },
         });
@@ -153,21 +170,28 @@ export async function POST(req: NextRequest) {
               throw new Error(
                 "Preview existing records again before updating.",
               );
+            let assignedId = existing?.assignedId ?? "";
+            if (r.staffTag && (!assignedId || r.applyMappedStaff)) {
+              const proposed = staffTags.resolve(
+                String(r.centre ?? ""),
+                String(r.tags ?? ""),
+              ).match;
+              if (proposed?.id !== r.staffTag.match?.id)
+                throw new Error(
+                  "A staff tag match changed. Refresh staff matches before importing.",
+                );
+              assignedId = proposed?.id ?? assignedId;
+            }
             const input = personSchema.parse({
               ...existing,
               ...r,
               name: r.name || existing?.name || "",
               kind: "Member",
-              assignedId: existing?.assignedId ?? "",
+              assignedId,
               status: existing?.status ?? "Active",
               zbi: r.assessmentOwner === "Member" ? r.zbi : "",
             });
-            await validateAssignment(
-              tx,
-              user,
-              existing?.assignedId,
-              input.centre,
-            );
+            await validateAssignment(tx, user, assignedId, input.centre);
             if (r.assessmentOwner === "Care Recipient" && !r.confirmedRecipient)
               throw new Error(
                 "Confirm a care recipient before assigning their ZBI.",

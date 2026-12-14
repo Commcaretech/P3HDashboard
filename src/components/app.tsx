@@ -8,6 +8,7 @@ const NotificationSettings = dynamic(() => import("./notification-settings"), {
 });
 import ChangePasswordForm from "./change-password";
 import DefaultPasswordSettings from "./default-password-settings";
+import StaffTagSettings from "./staff-tag-settings";
 import MyWork from "./my-work";
 import GlobalSearch from "./global-search";
 const SearchPage = dynamic(() => import("./searchpage"), {
@@ -1148,6 +1149,7 @@ export default function DashboardApp({
                     )}
                     {auth.desktop && can(u.role, "admin") && <LocalDataSettings />}
                     {can(u.role, "admin") && <DefaultPasswordSettings />}
+                    {can(u.role, "write") && <StaffTagSettings />}
                     <section className="panel">
                       <h2>Change my password</h2>
                       <p>

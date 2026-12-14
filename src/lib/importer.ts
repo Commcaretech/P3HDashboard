@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { sourceNumbers } from "./xlsx-source";
 import { compatibleWorkbook } from "./xlsx-compatibility";
 import { supportFromNotes } from "./support-notes";
+import type { StaffTagPreview } from "./staff-tags";
 import {
   categories,
   medical,
@@ -33,6 +34,9 @@ export type ImportRow = {
   errors: string[];
   warnings: string[];
   existingId?: string;
+  currentAssigneeId?: string | null;
+  currentAssigneeName?: string;
+  staffTag?: StaffTagPreview;
   existing?: Record<string, string>;
   action: "Import" | "Skip" | "Update existing";
 };

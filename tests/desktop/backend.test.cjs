@@ -132,6 +132,7 @@ test(
         400,
       );
       await app.request("/api/auth", { action: "setup", ...user, password });
+      const admin = await (await app.request("/api/auth")).json();
       assert.equal(
         (await (await app.request("/api/auth")).json()).desktop,
         true,
@@ -144,9 +145,14 @@ test(
 
       const workbook = new Excel.Workbook();
       const sheet = workbook.addWorksheet("People");
-      sheet.addRow(["Member ID", "Name", "Centre (as client)"]);
-      sheet.addRow(["FAKE-001", "Fictional Member", "Centre Test"]);
-      sheet.addRow(["FAKE-002", "Fictional Member", "Centre Test"]);
+      sheet.addRow(["Member ID", "Name", "Centre (as client)", "Tags"]);
+      sheet.addRow([
+        "FAKE-001",
+        "Fictional Member",
+        "Centre Test",
+        "FAK; Language group",
+      ]);
+      sheet.addRow(["FAKE-002", "Fictional Member", "Centre Test", "UNKNOWN"]);
       const form = new FormData();
       form.set(
         "file",
@@ -156,13 +162,25 @@ test(
       const mapping = Object.fromEntries(
         parsed.headers.map((key) => [key, key]),
       );
-      const preview = await (
-        await app.request("/api/import", {
-          ...parsed,
-          mapping,
-          action: "preview",
-        })
-      ).json();
+      const previewImport = async () =>
+        (
+          await app.request("/api/import", {
+            ...parsed,
+            mapping,
+            action: "preview",
+          })
+        ).json();
+      const unmapped = await previewImport();
+      assert.equal(unmapped.rows[0].staffTag.match, null);
+      await app.request("/api/import/staff-tags", {
+        action: "save",
+        centre: "Centre Test",
+        tag: "fak",
+        staffId: admin.user.id,
+      });
+      const preview = await previewImport();
+      assert.equal(preview.rows[0].staffTag.match.id, admin.user.id);
+      assert.equal(preview.rows[1].staffTag.match, null);
       const saved = await (
         await app.request("/api/import", {
           filename: parsed.filename,
@@ -172,6 +190,18 @@ test(
       ).json();
       assert.equal(saved.created, 2);
       const list = await (await app.request("/api/people")).json();
+      assert.equal(
+        list.people.find((person) => person.memberId === "FAKE-001").assignedId,
+        admin.user.id,
+      );
+      assert.equal(
+        list.people.find((person) => person.memberId === "FAKE-002").assignedId,
+        null,
+      );
+      assert.equal(
+        list.people.find((person) => person.memberId === "FAKE-001").tags,
+        "FAK; Language group",
+      );
       assert.deepEqual(
         list.people.map((person) => person.name),
         ["Fictional Member", "Fictional Member"],

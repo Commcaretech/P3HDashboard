@@ -1,22 +1,25 @@
 "use client";
-import {apiFetch} from "@/lib/client-http";
+import { apiFetch } from "@/lib/client-http";
 import { bulkReview, reviewCategory } from "@/lib/import-review";
 import {
   IMPORT_COMMIT_CHUNK_SIZE,
   commitImportChunks,
 } from "@/lib/import-chunks";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ImportRow } from "@/lib/importer";
 import { columns } from "@/lib/import-fields";
 import { supportFromNotes } from "@/lib/support-notes";
 import { Table, Editor, Badge } from "./ui";
+import { request } from "./common";
+import StaffTagSettings from "./staff-tag-settings";
 type ReviewRow = ImportRow & {
   excel?: Record<string, string>;
   confirmedRecipient?: boolean;
   recipientName?: string;
   recipientRelationship?: string;
   assessmentOwner?: string;
+  applyMappedStaff?: boolean;
 };
 async function post(body: unknown) {
   const r = await apiFetch("/api/import", {
@@ -56,6 +59,52 @@ export default function ImportWizard({
     [stage, setStage] = useState(1);
   const [category, setCategory] = useState("All"),
     [selected, setSelected] = useState<Set<number>>(new Set());
+  const tagSuggestions = useMemo(() => {
+    const tags = new Map<string, Set<string>>();
+    for (const row of rows) {
+      if (!row.centre || row.errors.length) continue;
+      const current = tags.get(row.centre) ?? new Set<string>();
+      for (const tag of row.tags
+        .split(/[,;\n|]+/)
+        .map((value) => value.trim().toUpperCase())) {
+        if (/^[A-Z]{2,6}$/.test(tag)) current.add(tag);
+      }
+      tags.set(row.centre, current);
+    }
+    return Object.fromEntries(
+      [...tags].map(([centre, values]) => [centre, [...values].sort()]),
+    );
+  }, [rows]);
+  const staffPreview = async (draft: ReviewRow[]) => {
+    const response = await request("/api/import/staff-tags", {
+      action: "preview",
+      rows: draft.map(({ rowNumber, centre, tags }) => ({
+        rowNumber,
+        centre,
+        tags,
+      })),
+    });
+    return new Map<number, ReviewRow["staffTag"]>(
+      response.rows.map(
+        (row: { rowNumber: number; staffTag: ReviewRow["staffTag"] }) => [
+          row.rowNumber,
+          row.staffTag,
+        ],
+      ),
+    );
+  };
+  const refreshStaff = async () => {
+    const preview = await staffPreview(rows);
+    setRows((current) =>
+      current.map((row) => ({
+        ...row,
+        staffTag: preview.get(row.rowNumber),
+        applyMappedStaff:
+          row.applyMappedStaff &&
+          row.staffTag?.match?.id === preview.get(row.rowNumber)?.match?.id,
+      })),
+    );
+  };
   const work = async (fn: () => Promise<void>) => {
     setError("");
     setBusy(true);
@@ -69,6 +118,27 @@ export default function ImportWizard({
   };
   const update = (row: ReviewRow) =>
     setRows((r) => r.map((x) => (x.rowNumber === row.rowNumber ? row : x)));
+  const compareValue = (
+    row: ReviewRow,
+    key: string,
+    value: string,
+    useExcel = false,
+  ) => {
+    const changed: ReviewRow = {
+      ...row,
+      [key]: value,
+      action: useExcel ? "Update existing" : row.action,
+    };
+    if (key !== "centre" && key !== "tags") {
+      update(changed);
+      return;
+    }
+    void work(async () => {
+      changed.staffTag = (await staffPreview([changed])).get(changed.rowNumber);
+      changed.applyMappedStaff = false;
+      update(changed);
+    });
+  };
   return (
     <>
       <div className="steps">
@@ -187,6 +257,21 @@ export default function ImportWizard({
       )}
       {stage === 3 && book && (
         <>
+          <details className="panel">
+            <summary>Map staff tags from this workbook</summary>
+            <StaffTagSettings
+              suggestions={tagSuggestions}
+              onSaved={refreshStaff}
+            />
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => void work(refreshStaff)}
+            >
+              Refresh staff matches
+            </button>
+          </details>
           <div className="stat-grid">
             {[
               ["Total rows", rows.length],
@@ -315,8 +400,36 @@ export default function ImportWizard({
                     {supportFromNotes(r.remarks)
                       .map((s) => `${s.scheme} (${s.status})`)
                       .join(", ") || "None identified"}
+                    {r.staffTag?.match && (
+                      <div>
+                        Mapped staff {r.staffTag.match.name}
+                        {r.currentAssigneeId &&
+                          r.currentAssigneeId !== r.staffTag.match.id && (
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(r.applyMappedStaff)}
+                                onChange={(event) =>
+                                  update({
+                                    ...r,
+                                    applyMappedStaff: event.target.checked,
+                                  })
+                                }
+                              />
+                              Replace{" "}
+                              {r.currentAssigneeName ||
+                                "the current assignment"}
+                            </label>
+                          )}
+                      </div>
+                    )}
                   </span>,
                   <span key="issues">
+                    {r.staffTag?.issue && (
+                      <p>
+                        <Badge>{r.staffTag.issue}</Badge>
+                      </p>
+                    )}
                     {[...r.errors, ...r.warnings].map((s, i) => (
                       <p key={i}>
                         <Badge>{s}</Badge>
@@ -377,7 +490,7 @@ export default function ImportWizard({
                                       type="button"
                                       className="secondary"
                                       onClick={() =>
-                                        update({ ...r, [key]: current })
+                                        compareValue(r, key, current)
                                       }
                                     >
                                       Keep Current
@@ -395,15 +508,15 @@ export default function ImportWizard({
                                       type="button"
                                       className="secondary"
                                       onClick={() =>
-                                        update({
-                                          ...r,
-                                          [key]:
-                                            r.excel?.[key] ??
+                                        compareValue(
+                                          r,
+                                          key,
+                                          r.excel?.[key] ??
                                             String(
                                               r[key as keyof ReviewRow] ?? "",
                                             ),
-                                          action: "Update existing",
-                                        })
+                                          true,
+                                        )
                                       }
                                     >
                                       Use Excel Value
@@ -440,9 +553,9 @@ export default function ImportWizard({
           />
           <p>
             Confirming import also adds recognised Receiving and Completed
-            support from member remarks to Grants &amp; Support.
-            Existing schemes are skipped; original text is retained and dates
-            and amounts require staff review. Rows are saved in batches of{" "}
+            support from member remarks to Grants &amp; Support. Existing
+            schemes are skipped; original text is retained and dates and amounts
+            require staff review. Rows are saved in batches of{" "}
             {IMPORT_COMMIT_CHUNK_SIZE}, so a large file uploads all at once
             without one long transaction failing.
           </p>
@@ -620,13 +733,23 @@ export default function ImportWizard({
               )
             )
               errors.push("Duplicate selected Member ID");
-            update({
+            const edited = {
               ...review,
               ...values,
               memberId,
               errors,
               confirmedRecipient: values.confirmedRecipient === "true",
-            });
+            };
+            if (
+              edited.tags !== review.tags ||
+              edited.centre !== review.centre
+            ) {
+              edited.staffTag = (await staffPreview([edited])).get(
+                edited.rowNumber,
+              );
+              edited.applyMappedStaff = false;
+            }
+            update(edited);
           }}
           key={review.rowNumber}
         />
