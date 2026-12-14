@@ -427,3 +427,40 @@ test("simultaneous sync attempts have one owner; incomplete feed preserves prior
     snapshot,
   );
 });
+
+test("a complete feed larger than SQLite's bind limit reconciles without dropping programmes", async () => {
+  const u = await user("Manager", false, ["GLOW Nanyang"]);
+  const many = Array.from({ length: 1010 }, (_, index) => ({
+    ...item(),
+    sourceProgrammeKey: `large-catalogue-${index}`,
+    centreId: "GLOW_NY",
+    occurrences: [],
+  }));
+  const first = await syncProgrammes(u, db, async (input) => {
+    const offset = Number(
+      new URL(String(input)).searchParams.get("cursor") || 0,
+    );
+    const next = offset + 100;
+    return Response.json({
+      ...envelope(many.slice(offset, next)),
+      page: {
+        hasMore: next < many.length,
+        nextCursor: next < many.length ? String(next) : null,
+      },
+    });
+  });
+  assert.equal(first.created, many.length);
+  assert.equal(
+    await db.externalProgramme.count({
+      where: { sourceKey: { startsWith: "large-catalogue-" }, missing: false },
+    }),
+    many.length,
+  );
+  await syncProgrammes(u, db, feed([]));
+  assert.equal(
+    await db.externalProgramme.count({
+      where: { sourceKey: { startsWith: "large-catalogue-" }, missing: true },
+    }),
+    many.length,
+  );
+});

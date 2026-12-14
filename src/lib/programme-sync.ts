@@ -434,7 +434,7 @@ export async function syncProgrammes(
         if (lease.count !== 1)
           throw new SyncError(409, "Sync lease expired. Retry safely.");
         const totals = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
-        const seen: string[] = [];
+        const seen = new Set<string>();
         for (const value of items) {
           const centreId = value.centreId ?? "";
           const centre = Object.hasOwn(sourceCentres, centreId)
@@ -477,7 +477,7 @@ export async function syncProgrammes(
           }
           if (old?.ownership === "Local") {
             totals.skipped++;
-            seen.push(old.id);
+            seen.add(old.id);
             continue;
           }
           const schedule = [
@@ -593,6 +593,10 @@ export async function syncProgrammes(
               source,
               sourceKey: value.sourceProgrammeKey,
               programmeType: value.programmeType ?? "",
+              sourceStatus: value.sourceStatus ?? "",
+              sourceUpdatedAt: value.sourceUpdatedAt
+                ? new Date(value.sourceUpdatedAt)
+                : null,
               centreId: value.centreId!,
               reviewFingerprint,
               groupingStatus,
@@ -603,6 +607,10 @@ export async function syncProgrammes(
             },
             update: {
               programmeType: value.programmeType ?? "",
+              sourceStatus: value.sourceStatus ?? "",
+              sourceUpdatedAt: value.sourceUpdatedAt
+                ? new Date(value.sourceUpdatedAt)
+                : null,
               centreId: value.centreId!,
               reviewFingerprint,
               groupingStatus,
@@ -611,15 +619,6 @@ export async function syncProgrammes(
               lastSyncAt: now,
               fingerprint,
               missing: false,
-            },
-          });
-          await tx.externalProgramme.update({
-            where: { id: ext.id },
-            data: {
-              sourceStatus: value.sourceStatus ?? "",
-              sourceUpdatedAt: value.sourceUpdatedAt
-                ? new Date(value.sourceUpdatedAt)
-                : null,
             },
           });
           await tx.programmeReview.upsert({
@@ -635,7 +634,9 @@ export async function syncProgrammes(
           const priorOccurrences = new Map(
             old?.occurrences.map((o) => [o.sourceKey, o]),
           );
+          const seenOccurrences = new Set<string>();
           for (const o of schedule) {
+            seenOccurrences.add(o.occurrenceKey);
             const prior = priorOccurrences.get(o.occurrenceKey);
             const visibilityKnown =
               Boolean(o.sourceVisibility) ||
@@ -697,29 +698,40 @@ export async function syncProgrammes(
               update: data,
             });
           }
-          await tx.externalOccurrence.updateMany({
-            where: {
-              externalId: ext.id,
-              sourceKey: { notIn: schedule.map((o) => o.occurrenceKey) },
-              missing: false,
-            },
-            data: { missing: true },
-          });
-          seen.push(ext.id);
+          const missingOccurrenceIds = (old?.occurrences ?? [])
+            .filter((o) => !o.missing && !seenOccurrences.has(o.sourceKey))
+            .map((o) => o.id);
+          for (
+            let offset = 0;
+            offset < missingOccurrenceIds.length;
+            offset += 500
+          )
+            await tx.externalOccurrence.updateMany({
+              where: {
+                id: { in: missingOccurrenceIds.slice(offset, offset + 500) },
+              },
+              data: { missing: true },
+            });
+          seen.add(ext.id);
           totals[!old ? "created" : changed ? "updated" : "unchanged"]++;
         }
         // Entire feed validated before marking absences; retain all records and history.
-        const missing = await tx.externalProgramme.findMany({
+        const imported = await tx.externalProgramme.findMany({
           where: {
             source,
             ownership: "Imported",
             missing: false,
-            id: { notIn: seen },
           },
-          include: { programme: true },
+          select: {
+            id: true,
+            centreId: true,
+            programmeId: true,
+            programme: { select: { centre: true } },
+          },
         });
-        for (const ext of missing)
+        for (const ext of imported)
           if (
+            !seen.has(ext.id) &&
             centreAllowed(u, ext.programme.centre) &&
             Object.hasOwn(sourceCentres, ext.centreId)
           ) {
