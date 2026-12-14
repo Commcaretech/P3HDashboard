@@ -198,10 +198,16 @@ test(
         list.people.find((person) => person.memberId === "FAKE-002").assignedId,
         null,
       );
-      assert.equal(
-        list.people.find((person) => person.memberId === "FAKE-001").tags,
-        "FAK; Language group",
-      );
+      const imported = new DatabaseSync(database, { readOnly: true });
+      try {
+        assert.equal(
+          imported.prepare("SELECT tags FROM Person WHERE memberId = ?")
+            .get("FAKE-001").tags,
+          "FAK; Language group",
+        );
+      } finally {
+        imported.close();
+      }
       assert.deepEqual(
         list.people.map((person) => person.name),
         ["Fictional Member", "Fictional Member"],
