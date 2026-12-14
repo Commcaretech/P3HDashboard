@@ -365,34 +365,38 @@ test(
     try {
       const cert = join(root, "test-cert.pem");
       const key = join(root, "test-key.pem");
-      const gitRoot = dirname(
-        dirname(
-          dirname(
-            execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
-          ),
-        ),
-      );
-      execFileSync(
-        join(gitRoot, "mingw64", "bin", "openssl.exe"),
-        [
-          "req",
-          "-x509",
-          "-newkey",
-          "rsa:2048",
-          "-nodes",
-          "-days",
-          "1",
-          "-keyout",
-          key,
-          "-out",
-          cert,
-          "-subj",
-          "/CN=catalogue.example.test",
-          "-addext",
-          "subjectAltName=DNS:catalogue.example.test",
-        ],
-        { stdio: "ignore" },
-      );
+      const opensslArgs = [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-keyout",
+        key,
+        "-out",
+        cert,
+        "-subj",
+        "/CN=catalogue.example.test",
+        "-addext",
+        "subjectAltName=DNS:catalogue.example.test",
+      ];
+      try {
+        execFileSync("openssl.exe", opensslArgs, { stdio: "ignore" });
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        // Git for Windows also provides OpenSSL on local machines where it is off PATH.
+        const execPath = execFileSync("git", ["--exec-path"], {
+          encoding: "utf8",
+        }).trim();
+        const gitRoot = dirname(dirname(dirname(execPath)));
+        execFileSync(
+          join(gitRoot, "mingw64", "bin", "openssl.exe"),
+          opensslArgs,
+          { stdio: "ignore" },
+        );
+      }
 
       const programme = (name, key) => ({
         sourceProgrammeKey: key,
