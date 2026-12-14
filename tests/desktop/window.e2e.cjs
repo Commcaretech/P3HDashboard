@@ -17,7 +17,15 @@ test(
     const executablePath = resolve(
       "artifacts/desktop/win-unpacked/P3H Dashboard.exe",
     );
-    const env = { ...process.env, LOCALAPPDATA: profile, APPDATA: profile };
+    const env = {
+      ...process.env,
+      LOCALAPPDATA: profile,
+      APPDATA: profile,
+      P3H_DESKTOP_PROGRAMME_SYNC: "true",
+      P3H_DESKTOP_PROGRAMME_ACCESS_TOKEN: "fictional-window-test-token",
+    };
+    delete env.P3H_DESKTOP_PROGRAMME_BROKER_URL;
+    delete env.P3H_DESKTOP_PROGRAMME_TOKEN_EXPIRES_AT;
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.NODE_OPTIONS;
     let desktop;
@@ -36,6 +44,12 @@ test(
         .waitFor({ timeout: 90_000 });
       const origin = new URL(page.url()).origin;
       assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+      assert.equal(
+        await desktop.evaluate(
+          () => "P3H_DESKTOP_PROGRAMME_ACCESS_TOKEN" in process.env,
+        ),
+        false,
+      );
       const prefs = await desktop.evaluate(({ BrowserWindow }) => {
         const preferences =
           BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();

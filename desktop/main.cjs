@@ -7,7 +7,13 @@ const {
   localEnvironment,
   sqliteUrl,
   desktopProgrammeEnvironment,
+  programmeEnvironmentKeys,
 } = require("./environment.cjs");
+
+// Hand managed credentials only to the backend. Chromium children inherit
+// the main process environment when their processes start.
+let programmeEnvironment = desktopProgrammeEnvironment();
+for (const key of programmeEnvironmentKeys) delete process.env[key];
 
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
@@ -172,7 +178,7 @@ function run() {
           cwd: resources,
           env: {
             ...localEnvironment(),
-            ...desktopProgrammeEnvironment(),
+            ...programmeEnvironment,
             DATABASE_URL: sqliteUrl(databasePath),
             P3H_DESKTOP_KEY: key,
           },
@@ -180,6 +186,7 @@ function run() {
           windowsHide: true,
         },
       );
+      programmeEnvironment = {};
       const startupError =
         "The local workspace could not start. Your saved records are kept in the local data folder.";
       startupTimer = setTimeout(() => unavailable(startupError), 120_000);
