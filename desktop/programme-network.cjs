@@ -2,6 +2,8 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const https = require("node:https");
 const { isIP, Socket } = require("node:net");
 const { Readable } = require("node:stream");
+const publicCatalogueURL =
+  "https://ooikvirrjdmtfhdltamd.supabase.co/functions/v1/public-programme-catalogue";
 
 function provisionedBroker(env) {
   if (env.P3H_DESKTOP_PROGRAMME_SYNC !== "true") return;
@@ -37,7 +39,13 @@ function provisionedBroker(env) {
 }
 
 function installDesktopNetworkGuard(loopback, env = process.env) {
-  const broker = provisionedBroker(env);
+  const catalogue =
+    env.P3H_DESKTOP_PROGRAMME_SYNC === undefined
+      ? {
+          url: new URL(publicCatalogueURL),
+          source: "program-spacebooking-public",
+        }
+      : provisionedBroker(env);
   const programmeRequest = new AsyncLocalStorage();
   const connect = Socket.prototype.connect;
   Socket.prototype.connect = function (...args) {
@@ -49,7 +57,7 @@ function installDesktopNetworkGuard(loopback, env = process.env) {
       (options.host !== loopback &&
         !(
           programmeRequest.getStore() &&
-          options.host === broker?.url.hostname &&
+          options.host === catalogue?.url.hostname &&
           Number(options.port) === 443
         ))
     ) {
@@ -57,14 +65,18 @@ function installDesktopNetworkGuard(loopback, env = process.env) {
     }
     return connect.apply(this, args);
   };
-  if (!broker) return;
+  if (!catalogue) return;
   Object.defineProperty(globalThis, Symbol.for("p3h.desktop.programme-feed"), {
     value: Object.freeze({
-      expiresAt: broker.expiresAt,
+      expiresAt: catalogue.expiresAt,
+      source: catalogue.source,
       fetchPage(cursor, signal) {
-        if (broker.expiresAt <= Date.now())
+        if (
+          catalogue.expiresAt !== undefined &&
+          catalogue.expiresAt <= Date.now()
+        )
           return Promise.resolve(new Response(null, { status: 401 }));
-        const url = new URL(broker.url);
+        const url = new URL(catalogue.url);
         url.searchParams.set("limit", "100");
         if (cursor) url.searchParams.set("cursor", cursor);
         // A one-use HTTPS request keeps the scoped socket permission and
@@ -82,7 +94,9 @@ function installDesktopNetworkGuard(loopback, env = process.env) {
                   signal,
                   headers: {
                     Accept: "application/json",
-                    Authorization: "Bearer " + broker.token,
+                    ...(catalogue.token
+                      ? { Authorization: "Bearer " + catalogue.token }
+                      : {}),
                   },
                 },
                 (response) => {

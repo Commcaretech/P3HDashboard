@@ -289,7 +289,7 @@ export default function Programmes({
         </div>
         <p className="muted">
           {desktop
-            ? "New updates require a connection to the approved ActivityHub service. Saved programmes and interest suggestions remain available offline."
+            ? "Sync Now downloads ActivityHub programme updates. Saved programmes and interest suggestions remain available offline."
             : "Sync Now imports programmes for interest matching. Staff can view interest suggestions before completing a suitability review."}
         </p>
         {Boolean(counts?.concerns) && (

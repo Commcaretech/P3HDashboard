@@ -54,6 +54,8 @@ const programmeEnvironmentKeys = [
 ];
 
 function desktopProgrammeEnvironment(env = process.env) {
+  if (env.P3H_DESKTOP_PROGRAMME_SYNC === "false")
+    return { P3H_DESKTOP_PROGRAMME_SYNC: "false" };
   if (env.P3H_DESKTOP_PROGRAMME_SYNC !== "true") return {};
   return Object.fromEntries(
     programmeEnvironmentKeys.map((key) => [key, env[key]]),

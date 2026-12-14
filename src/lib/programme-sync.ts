@@ -15,11 +15,13 @@ export class SyncError extends Error {
 }
 export const canSync = (u: AccessUser) => ["Admin", "Manager"].includes(u.role);
 type DesktopProgrammeFeed = {
-  expiresAt: number;
+  expiresAt?: number;
+  source?: "program-spacebooking-public";
   fetchPage: (cursor: string | null, signal: AbortSignal) => Promise<Response>;
 };
 type FeedConfig =
-  { url: URL; secret: string } | Pick<DesktopProgrammeFeed, "fetchPage">;
+  | { url: URL; secret: string }
+  | Pick<DesktopProgrammeFeed, "fetchPage" | "source">;
 
 export function syncConfig(env = process.env): FeedConfig {
   if (env.P3H_DESKTOP === "1") {
@@ -32,12 +34,12 @@ export function syncConfig(env = process.env): FeedConfig {
         503,
         "ActivityHub sync is off. Ask IT to configure the approved integration service.",
       );
-    if (broker.expiresAt <= Date.now())
+    if (broker.expiresAt !== undefined && broker.expiresAt <= Date.now())
       throw new SyncError(
         503,
         "The ActivityHub access token expired. Ask IT to refresh it.",
       );
-    return { fetchPage: broker.fetchPage };
+    return { fetchPage: broker.fetchPage, source: broker.source };
   }
   if (env.P3H_SYNC_ENABLED !== "true")
     throw new SyncError(503, "Programme integration is disabled.");
@@ -154,7 +156,7 @@ const pageSchema = z.object({
   eligibilityRulesVersion: z.literal(2).optional(),
   diagnostics: diagnosticsSchema.optional(),
   excludedItems: z.array(item).max(100).default([]),
-  source: z.literal("program-spacebooking"),
+  source: z.enum(["program-spacebooking", "program-spacebooking-public"]),
   generatedAt: z.iso.datetime({ offset: true }),
   items: z.array(item).max(100),
   page: z.object({
@@ -163,6 +165,9 @@ const pageSchema = z.object({
   }),
 });
 type Item = z.infer<typeof item>;
+const lockId = "program-spacebooking";
+const feedSource = (config: FeedConfig) =>
+  ("source" in config ? config.source : undefined) ?? lockId;
 export async function fetchCatalogue(
   config: ReturnType<typeof syncConfig>,
   fetcher: typeof fetch = fetch,
@@ -233,6 +238,11 @@ export async function fetchCatalogue(
       data = pageSchema.parse(
         JSON.parse(Buffer.concat(chunks).toString("utf8")),
       );
+      if (data.source !== feedSource(config))
+        throw new SyncError(
+          502,
+          "The programme feed returned an unexpected catalogue.",
+        );
     } catch (e) {
       if (e instanceof SyncError) throw e;
       throw new SyncError(
@@ -342,7 +352,6 @@ export async function fetchCatalogue(
   }
   throw new SyncError(502, "Programme feed exceeds the safe page limit.");
 }
-const source = "program-spacebooking";
 export async function syncProgrammes(
   u: AccessUser,
   client: PrismaClient = db,
@@ -363,10 +372,11 @@ export async function syncProgrammes(
         "Your role does not permit programme synchronisation.",
       );
     const config = syncConfig();
+    const source = feedSource(config);
     // A unique row plus conditional expired-lease takeover works across server processes.
     try {
       await client.programmeSyncLock.create({
-        data: { id: source, token, expiresAt: new Date(Date.now() + 180000) },
+        data: { id: lockId, token, expiresAt: new Date(Date.now() + 180000) },
       });
       acquired = true;
     } catch (e) {
@@ -378,7 +388,7 @@ export async function syncProgrammes(
       acquired =
         (
           await client.programmeSyncLock.updateMany({
-            where: { id: source, expiresAt: { lt: new Date() } },
+            where: { id: lockId, expiresAt: { lt: new Date() } },
             data: { token, expiresAt: new Date(Date.now() + 180000) },
           })
         ).count === 1;
@@ -418,7 +428,7 @@ export async function syncProgrammes(
             "Staff access changed. Reload before syncing.",
           );
         const lease = await tx.programmeSyncLock.updateMany({
-          where: { id: source, token, expiresAt: { gt: new Date() } },
+          where: { id: lockId, token, expiresAt: { gt: new Date() } },
           data: { expiresAt: new Date(Date.now() + 180000) },
         });
         if (lease.count !== 1)
@@ -798,7 +808,7 @@ export async function syncProgrammes(
   } finally {
     if (acquired)
       await client.programmeSyncLock.deleteMany({
-        where: { id: source, token },
+        where: { id: lockId, token },
       });
   }
 }

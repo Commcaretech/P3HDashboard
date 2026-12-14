@@ -527,7 +527,7 @@ test(
         password,
       });
       const status = await (await app.request("/api/programmes/sync")).json();
-      assert.match(status.configuration, /sync is off/);
+      assert.equal(status.configuration, "Configured");
       assert.ok(status.lastSuccess);
       assert.equal(
         status.history.filter((run) => run.status === "Failed").length,

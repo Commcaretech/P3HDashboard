@@ -23,7 +23,7 @@ test("desktop provisioning accepts only the managed broker and never forwards ho
       ...approved,
       P3H_DESKTOP_PROGRAMME_SYNC: "false",
     }),
-    {},
+    { P3H_DESKTOP_PROGRAMME_SYNC: "false" },
   );
   assert.equal(provisionedBroker(approved)?.url.pathname, "/catalogue");
   const passed = desktopProgrammeEnvironment({
