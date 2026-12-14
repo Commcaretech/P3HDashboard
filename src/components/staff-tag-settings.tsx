@@ -128,8 +128,12 @@ export default function StaffTagSettings({
           </datalist>
         </label>
         <label>
-          Staff account
-          <select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+          <span id={id + "-staff-account"}>Staff account</span>
+          <select
+            aria-labelledby={id + "-staff-account"}
+            value={staffId}
+            onChange={(e) => setStaffId(e.target.value)}
+          >
             <option value="">Select staff</option>
             {options.map((person) => (
               <option key={person.id} value={person.id}>
