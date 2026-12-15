@@ -59,7 +59,7 @@ import Profile from "./profile";
 const Trash = dynamic(() => import("./trash"), {
   loading: () => (
     <p className="inline-progress" role="status">
-      Opening Trash...
+      Opening removed records...
     </p>
   ),
 });
@@ -137,7 +137,7 @@ const nav = [
   ["import", "Import Data", Upload],
   ["reports", "Reports", ChartNoAxesCombined],
   ["audit", "Audit Log", History],
-  ["trash", "Trash", History],
+  ["trash", "Removed records", History],
   ["settings", "Settings", Settings],
 ] as const;
 type User = {

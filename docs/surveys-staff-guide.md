@@ -29,7 +29,7 @@ Managers can open a linked survey, enter a reason, confirm unlinking and select 
 
 Open **View survey**, add review notes and expand **Source answers and corrections**. Correct the phase, Singapore timestamp, verified birth date or an answer only against verified information, then select **Save survey corrections**. The system retains the originally submitted phase, date text, birth-date text and answers. Scores are recalculated, and corrections are audited. A stale save asks you to reload instead of overwriting another staff member's work.
 
-The first survey is never automatically changed to Baseline. Unknown, missing or after-programme phases remain **Needs Review** until corrected. Two-digit birth years are never expanded to an assumed century.
+The first survey is never automatically changed to Baseline. Unknown, missing or after-programme phases remain **Needs Review** until corrected. Birth dates such as `7-Mar-85` and `07/03/85` use the latest matching year that has begun by the survey submission year in Singapore. The parser requires a valid survey timestamp to expand a two-digit year and sends unreadable or future dates for review. For a previously imported response, choose **Use export birth date** to fill the correction draft, then verify and save it.
 
 ## View a caregiver's results
 
@@ -41,7 +41,7 @@ The **Verified survey aliases** section supports multiple aliases. Staff can add
 
 **Overview** and **Results & Trends** show eligible response counts, linked responses, unmatched identities, data warnings and unique linked caregivers. A response count can be larger than the caregiver count. Clicking the unmatched or warning controls opens the corresponding records.
 
-P3H WHOQOL domain scores run from 0 to 100. Social Relations uses the P3H-requested two questions. These results are labelled **P3H WHOQOL Survey Score**, not standard WHOQOL-BREF. The six-item ZBI survey runs from 0 to 24 and is kept separate from the **Existing ZBI Assessment (0–88)**. No clinical categories are assigned.
+P3H WHOQOL reports Physical, Psychological, Social Relations and Environment on a 0 to 100 scale. Overall averages the four domains equally. Social Relations uses Q20 and Q22. Q21 is excluded from scoring and retained as a source answer when supplied. These results are labelled **P3H WHOQOL Survey Score**, not standard WHOQOL-BREF. The six-item ZBI survey runs from 0 to 24 and is kept separate from the **Existing ZBI Assessment (0–88)**. No clinical categories are assigned.
 
 The provisional policy requires every answer in a domain, and all six answers for a ZBI total. Missing, not-applicable and unknown answers are not replaced with zero. Each aggregate shows its valid sample size. Dated Baseline/Annual responses with confirmed identities and the current calculation version contribute to outcomes. Incomplete domains do not contribute to that domain's average. Other available domains may contribute with their own sample sizes.
 

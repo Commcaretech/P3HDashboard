@@ -161,7 +161,13 @@ export async function reconcileAlerts(
         if (!existing || existing.status === "Completed")
           await tx.alert.update({
             where: { id: outstanding.id },
-            data: { sourceKey, dueDate: new Date(due), snoozedUntil: null },
+            data: {
+              sourceKey,
+              dueDate: new Date(due),
+              snoozedUntil: outstanding.sourceKey
+                ? null
+                : (outstanding.snoozedUntil ?? outstanding.dueDate),
+            },
           });
       }
       const prior = await tx.alert.findUnique({ where: { sourceKey } });

@@ -1,5 +1,6 @@
 // P3H Requests workbook, rows 15–57. This is a P3H-specific instrument.
 export const SURVEY_METHOD = "P3H_WHOQOL_ZBI6_v1_complete_domains";
+export const WHOQOL_EXCLUDED_QUESTION = "Q21";
 export const SURVEY_POLICY =
   "Provisional: all items in each domain and all six ZBI items are required. No imputation. P3H approval pending.";
 export const surveyQuestions = [
@@ -132,7 +133,8 @@ export function scoreSurvey(answers: Record<string, unknown>) {
   for (const key of questionKeys) {
     const a = surveyAnswer(key, answers[key]);
     values[key] = a.value;
-    if (a.issue) warnings.push(`${key}: ${a.issue}`);
+    if (a.issue && key !== WHOQOL_EXCLUDED_QUESTION)
+      warnings.push(`${key}: ${a.issue}`);
   }
   const reversed = { ...values };
   for (const q of ["Q3", "Q4", "Q26"])
@@ -150,7 +152,7 @@ export function scoreSurvey(answers: Record<string, unknown>) {
   ) as Record<keyof typeof surveyDomains, number | null>;
   const domainValues = Object.values(means);
   const meanOverall = domainValues.every((v) => v !== null)
-    ? domainValues.reduce<number>((a, b) => a + b!, 0) / 4
+    ? domainValues.reduce<number>((a, b) => a + b!, 0) / domainValues.length
     : null;
   const burden = [1, 2, 3, 4, 5, 6].map((i) => values[`Z${i}`]);
   return {

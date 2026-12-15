@@ -6,6 +6,9 @@ import { Table, PersonLink, Badge } from "./ui";
 import { useFilters } from "./common";
 import { useResource } from "./use-resource";
 import { FollowUpDialog } from "./follow-up-dialog";
+import { CheckInDialog } from "./checkin-dialog";
+import AlertAcknowledgementDialog from "./alert-acknowledgement-dialog";
+import { SavedViews } from "./workspace-preferences";
 import { alertDue, alertGroup } from "@/lib/workflow";
 export default function MyWork({
   d,
@@ -21,7 +24,10 @@ export default function MyWork({
   action: (a: string, v: Record<string, unknown>, id?: string) => Promise<void>;
 }) {
   const [f, setF] = useFilters(),
-    [followUp, setFollowUp] = useState<Alert | null>(null);
+    [followUp, setFollowUp] = useState<Alert | null>(null),
+    [acknowledge, setAcknowledge] = useState<Alert | null>(null),
+    [checkIn, setCheckIn] = useState<Alert | null>(null),
+    [notice, setNotice] = useState("");
   const {
     data: result,
     error,
@@ -68,10 +74,13 @@ export default function MyWork({
         ))}
       </div>
       <p className="muted">
-        Tasks assigned to you — alerts assigned to you, or unassigned alerts
-        on cases assigned to you. For everything across the team, see{" "}
+        Tasks assigned to you — alerts assigned to you, or unassigned alerts on
+        cases assigned to you. For everything across the team, see{" "}
         <Link href="/alerts">Alerts</Link>.
       </p>
+      <Link href="/alerts?view=acknowledged">
+        View your acknowledged alerts
+      </Link>
       <div className="review-views" aria-label="Task periods">
         {["All tasks", "Overdue", "Today", "Upcoming", "Completed"].map(
           (time) => (
@@ -96,6 +105,12 @@ export default function MyWork({
         )}
       </div>
       <h2>My follow-ups</h2>
+      <SavedViews scope="my-work" filters={f} apply={setF} />
+      {notice && (
+        <p role="status" className="notice">
+          {notice}
+        </p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error} <button onClick={reload}>Retry tasks</button>
@@ -114,7 +129,7 @@ export default function MyWork({
           "Due",
           "Assigned staff",
           "Status",
-          "Complete",
+          "Actions",
         ]}
         server={{
           total: result?.total || 0,
@@ -135,7 +150,11 @@ export default function MyWork({
               {a.title}
             </Link>,
             a.personId ? (
-              <PersonLink key="person" id={a.personId}>
+              <PersonLink
+                key="person"
+                id={a.personId}
+                returnTo={`/my-work?${new URLSearchParams(f)}#record-row-${encodeURIComponent(a.id)}`}
+              >
                 {label(context.people.find((p) => p.id === a.personId)!)}
               </PersonLink>
             ) : (
@@ -148,29 +167,53 @@ export default function MyWork({
             <Badge key="status">
               {a.status === "Pending" ? alertGroup(a) : a.status}
             </Badge>,
-            write &&
-            a.status === "Pending" &&
-            a.grantId &&
-            a.type === "Grant review" ? (
-              <button
-                key="complete"
-                className="secondary"
-                onClick={() => setFollowUp(a)}
-              >
-                Mark Follow-up Done
-              </button>
+            write && a.status === "Pending" ? (
+              <div key="actions" className="row-actions task-row-actions">
+                {a.grantId && a.type === "Grant review" && (
+                  <button className="secondary" onClick={() => setFollowUp(a)}>
+                    Mark Follow-up Done
+                  </button>
+                )}
+                {a.personId && a.type === "Monthly check-in" && (
+                  <button className="secondary" onClick={() => setCheckIn(a)}>
+                    Record check-in
+                  </button>
+                )}
+                <button className="secondary" onClick={() => setAcknowledge(a)}>
+                  Acknowledge
+                </button>
+              </div>
             ) : (
               "View only"
             ),
           ],
         }))}
       />
+      {checkIn?.personId && (
+        <CheckInDialog
+          personId={checkIn.personId}
+          personName={label(
+            context.people.find((p) => p.id === checkIn.personId),
+          )}
+          action={action}
+          onClose={() => setCheckIn(null)}
+          onSaved={setNotice}
+        />
+      )}
+      {acknowledge && (
+        <AlertAcknowledgementDialog
+          alert={acknowledge}
+          action={action}
+          onClose={() => setAcknowledge(null)}
+        />
+      )}
       {followUp && (
         <FollowUpDialog
           alert={followUp}
           d={context}
           action={action}
           onClose={() => setFollowUp(null)}
+          onSaved={setNotice}
         />
       )}
       <div className="section-head">
@@ -183,7 +226,11 @@ export default function MyWork({
           id: p.id,
           sort: String(9999999999999 - Date.parse(p.updatedAt)),
           cells: [
-            <PersonLink key="person" id={p.id}>
+            <PersonLink
+              key="person"
+              id={p.id}
+              returnTo={`/my-work?${new URLSearchParams(f)}#record-row-${encodeURIComponent(p.id)}`}
+            >
               {label(p)}
             </PersonLink>,
             p.centre,

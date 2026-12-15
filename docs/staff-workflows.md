@@ -73,6 +73,13 @@ No telemetry, remote asset or browser record storage is introduced. Optional con
 Use the [survey staff guide](surveys-staff-guide.md) for multilingual CSV previews, unmatched identities, Member ID confirmation, verified aliases, caregiver history, provisional scoring and manager exports. Programme sync remains automatic for import and interest matching; the separate survey identity confirmation protects caregiver outcomes from incorrect nickname matches.
 
 
-## Move to Trash and Restore
+## Remove and restore records
 
-Admin and Manager accounts can remove individual main records from normal views using **Move to Trash**, then recover them through **Trash**. The preview explains related history before confirmation. See [Trash and Restore](trash-and-restore.md). Archive is retained as a separate status action.
+Admin and Manager accounts can remove individual main records from normal views using **Remove from active records**, then recover them through **Removed records**. The preview explains related history before confirmation. See [Removed records and restoration](trash-and-restore.md). Archive is retained as a separate status action.
+
+## Daily work improvements
+
+- Use **Record check-in** or **Mark Follow-up Done** directly from My Tasks. Choose **Unable to reach** and a retry date to keep the task pending without recording a successful contact. **Acknowledge** hides a reminder from your own active view.
+- Add **Preferred contact method** in the profile's Contact Details section. **Case activity** shows recent check-ins, contact attempts, and recorded grant and survey updates with the staff member who recorded them.
+- Open **Saved views** on My Tasks, Caregivers, Care Recipients, Alerts, or Surveys to save and reapply filters. From a profile opened in the caregiver list or My Tasks, use **Back to list** to return to the same page and row.
+- Use the import review queue to jump to workbook issues or filter the survey preview. **Save review draft** keeps the uploaded data and review progress for your account in the local workspace. Resume or discard it from the original import screen. Review and confirm before applying any records.

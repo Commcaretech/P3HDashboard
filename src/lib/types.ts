@@ -4,6 +4,7 @@ export type Person = {
   memberId: string | null;
   name: string;
   contactNumber?: string;
+  preferredContactMethod?: string;
   alias: string;
   dob: string | null;
   centre: string;
@@ -174,6 +175,7 @@ export type Alert = {
   assigned: { name: string } | null;
   status: string;
   notes: string;
+  acknowledgement?: { at: string; note: string } | null;
 };
 export type Staff = {
   id: string;
@@ -243,7 +245,8 @@ export type Data = {
   schemes: { id: string; name: string }[];
   staff: Staff[];
   audit: Audit[];
+  caseHistory?: { id: string; action: string; date: string; staff: string; detail: string }[];
 };
-export const label = (p: Pick<Person, "name" | "alias" | "memberId">) =>
-  p.name || p.alias || p.memberId || "Unnamed record";
+export const label = (p?: Pick<Person, "name" | "alias" | "memberId">) =>
+  p?.name || p?.alias || p?.memberId || "Unnamed record";
 export const day = (s: string | null | undefined) => (s ? s.slice(0, 10) : "—");

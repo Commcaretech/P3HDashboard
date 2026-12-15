@@ -20,7 +20,7 @@ export function TrashButton({
   return (
     <>
       <button className="danger" onClick={() => setOpen(true)}>
-        Move to Trash
+        Remove from active records
       </button>
       {open && (
         <TrashDialog
@@ -71,7 +71,7 @@ function TrashDialog({
       .catch((e) => {
         if (active)
           setError(
-            e instanceof Error ? e.message : "Cannot load Trash preview.",
+            e instanceof Error ? e.message : "Cannot load the record preview.",
           );
       });
     return () => {
@@ -95,7 +95,7 @@ function TrashDialog({
       cache?.invalidate(() => true);
       await onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Cannot update Trash.");
+      setError(e instanceof Error ? e.message : "Cannot update the record.");
     } finally {
       setBusy(false);
     }
@@ -105,7 +105,7 @@ function TrashDialog({
   );
   return (
     <Modal
-      title={intent === "move" ? "Move record to Trash" : "Restore record"}
+      title={intent === "move" ? "Remove record" : "Restore record"}
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -126,8 +126,8 @@ function TrashDialog({
           </p>
           <p>
             {intent === "move"
-              ? "The selected record will be hidden from normal lists and calculations. You can restore it from Trash. Nothing is permanently erased."
-              : "The record will return with its existing status and retained history. Other records that you separately moved to Trash stay in Trash."}
+              ? "The record will be hidden from normal lists and calculations. Its history is retained, and you can restore it from Removed records."
+              : "The record will return with its existing status and retained history. Other records you removed separately stay in Removed records."}
           </p>
           <ul>
             {record.impact.map((s) => (
@@ -137,7 +137,7 @@ function TrashDialog({
           {mismatch && (
             <p className="notice">
               This record is already{" "}
-              {record.deletedAt ? "in Trash" : "restored"}. Close this preview
+              {record.deletedAt ? "removed" : "restored"}. Close this preview
               and refresh the list.
             </p>
           )}
@@ -163,7 +163,7 @@ function TrashDialog({
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             {intent === "move"
-              ? "I confirm moving this record to Trash, while retaining its linked history."
+              ? "I confirm removing this record from active records and keeping its linked history."
               : "I confirm restoring this record."}
           </label>
           <div className="actions">
@@ -180,7 +180,7 @@ function TrashDialog({
               {busy
                 ? "Saving..."
                 : intent === "move"
-                  ? "Confirm Move to Trash"
+                  ? "Confirm removal"
                   : "Confirm Restore"}
             </button>
             <button className="secondary" disabled={busy} onClick={onClose}>
@@ -200,7 +200,7 @@ function TrashDialog({
             setReload((n) => n + 1);
           }}
         >
-          Reload Trash preview
+          Reload record preview
         </button>
       )}
     </Modal>
@@ -237,24 +237,21 @@ export default function Trash({
   return (
     <div className="trash-workspace">
       <section className="panel">
-        <h2>Trash</h2>
+        <h2>Removed records</h2>
         <p>
-          Restore caregivers, care recipients, grants, programmes and survey
-          responses moved here. Linked history stays stored. Records hidden
-          because their caregiver is in Trash return when that caregiver is
-          restored.
+          Restore records and their linked history from this list. Restoring a
+          caregiver record also brings back the records hidden with it.
         </p>
         <p>
-          Admin and Manager accounts can move or restore records within their
-          permitted centres. There is no permanent-delete action or automatic
-          emptying.
+          Admin and Manager accounts can remove or restore records within their
+          permitted centres.
         </p>
       </section>
       <form className="filters" onSubmit={(e) => e.preventDefault()}>
         <label>
-          Search Trash
+          Search removed records
           <input
-            aria-label="Search Trash"
+            aria-label="Search removed records"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -280,7 +277,7 @@ export default function Trash({
           </select>
         </label>
         <button type="button" className="secondary" onClick={resource.reload}>
-          Refresh Trash
+          Refresh removed records
         </button>
       </form>
       {message && <p role="status">{message}</p>}
@@ -289,13 +286,13 @@ export default function Trash({
           {resource.error}
         </p>
       )}
-      {resource.busy && <p role="status">Loading Trash...</p>}
+      {resource.busy && <p role="status">Loading removed records...</p>}
       {data && (
         <>
-          <p>{data.total} records in Trash matching these filters.</p>
+          <p>{data.total} removed records matching these filters.</p>
           <Table
             hidePagination
-            headers={["Record", "Type", "Centre", "Moved to Trash", "Action"]}
+            headers={["Record", "Type", "Centre", "Removed on", "Action"]}
             rows={data.rows.map((r) => ({
               id: r.type + ":" + r.id,
               cells: [
@@ -327,10 +324,10 @@ export default function Trash({
           />
           {!data.rows.length && (
             <section className="panel">
-              <h3>Trash is empty</h3>
+              <h3>No removed records found</h3>
               <p>
-                Use Move to Trash from a record’s actions when you need to
-                remove it from normal views.
+                Choose <strong>Remove from active records</strong> to hide a
+                record from normal views.
               </p>
               <Link href="/dashboard">Return to dashboard</Link>
             </section>
@@ -346,7 +343,7 @@ export default function Trash({
                 setF({ ...f, q: debounced, cursor });
               }}
             >
-              Previous Trash results
+              Previous results
             </button>
             <button
               className="secondary"
@@ -356,7 +353,7 @@ export default function Trash({
                 setF({ ...f, q: debounced, cursor: data.nextCursor! });
               }}
             >
-              Next Trash results
+              Next results
             </button>
           </div>
         </>

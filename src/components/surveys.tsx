@@ -4,6 +4,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useResource } from "./use-resource";
 import { useWorkspaceCache } from "./workspace-cache";
+import { ImportDraftControls, SavedViews, useWorkspacePreference } from "./workspace-preferences";
 import { request, useFilters } from "./common";
 import { apiFetch } from "@/lib/client-http";
 import type { BadgeTone } from "@/lib/domain";
@@ -14,6 +15,7 @@ import {
   scoreSurvey,
   SURVEY_POLICY,
   surveyQuestions,
+  WHOQOL_EXCLUDED_QUESTION,
 } from "@/lib/survey-scoring";
 import type {
   previewSurveys,
@@ -205,13 +207,24 @@ export default function Surveys({
         <details>
           <summary>Scoring and missing answers</summary>
           <p>
-            {SURVEY_POLICY} Social Relations uses two questions. These results
-            are not labelled as standard WHOQOL-BREF. Scores and changes are
+            {SURVEY_POLICY} Overall averages the four domains equally.
+            Social Relations uses Q20 and Q22. Q21 is kept with the source
+            answers and excluded from scoring. Scores and changes are
             descriptive, with no clinical categories or claim of programme
             impact.
           </p>
         </details>
       </div>
+      {!personId && !["import", "history", "mapping"].includes(mode) && (
+        <SavedViews scope="surveys" filters={f} apply={setF} />
+      )}
+      {!personId && mode === "review" && (
+        <div className="actions" aria-label="Survey review queue">
+          <button className="secondary" onClick={() => setF({ ...f, match: "", quality: "", page: "1" })}>All review items</button>
+          <button className="secondary" onClick={() => setF({ ...f, match: "Unmatched", quality: "", page: "1" })}>Unmatched surveys</button>
+          <button className="secondary" onClick={() => setF({ ...f, match: "", quality: "birth-date", page: "1" })}>Birth dates to verify</button>
+        </div>
+      )}
       {!personId && !["import", "history", "mapping"].includes(mode) && (
         <form
           className="panel survey-filters"
@@ -631,19 +644,25 @@ export default function Surveys({
   );
 }
 
+type SurveyUpload = {
+  name: string;
+  language: (typeof languageOptions)[number];
+  content: string;
+};
 function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
   const [files, setFiles] = useState<
-      {
-        name: string;
-        language: (typeof languageOptions)[number];
-        content: string;
-      }[]
+      SurveyUpload[]
     >([]),
     [centre, setCentre] = useState(""),
     [preview, setPreview] = useState<Preview | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [previewPage, setPreviewPage] = useState(1);
+  const [queue, setQueue] = useState("all");
+  const [usingDraft, setUsingDraft] = useState(false);
+  const draft = useWorkspacePreference<{
+    files: SurveyUpload[]; centre: string; queue: string; page: number;
+  }>("survey-import-draft");
   const choices =
     useResource<Listing>("surveys", "/api/surveys?view=options").data
       ?.centres || [];
@@ -656,9 +675,11 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
       if (action === "preview") {
         setPreview(result);
         setPreviewPage(1);
+        setQueue("all");
       } else {
         setFiles([]);
         setPreview(null);
+        if (usingDraft) await draft.save(null);
         const linked = result.batches.reduce(
           (n: number, b: { linked?: number }) => n + (b.linked || 0),
           0,
@@ -677,6 +698,11 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
     preview?.files.flatMap((f) =>
       f.rows.map((r) => ({ ...r, file: f.name })),
     ) || [];
+  const queuedRows = previewRows.filter((row) =>
+    queue === "birth-date" ? Boolean(row.dobText && !row.dob)
+      : queue === "identity" ? row.disposition === "Ready for identity review"
+      : true,
+  );
   const counts = preview
     ? {
         submitted: previewRows.length,
@@ -702,6 +728,32 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
   return (
     <section className="panel">
       <h3>Import survey CSV files</h3>
+      <ImportDraftControls
+        exists={Boolean(draft.value)}
+        busy={busy || draft.busy}
+        error={draft.error}
+        canSave={Boolean(preview)}
+        onSave={() => void draft.save({ centre, files, queue, page: previewPage })
+          .then((saved) => { if (saved) setUsingDraft(true); })}
+        onResume={() => {
+          const saved = draft.value;
+          if (!saved) return;
+          setBusy(true);
+          setError("");
+          void request("/api/surveys", { action: "preview", centre: saved.centre, files: saved.files })
+            .then((result) => {
+              setCentre(saved.centre);
+              setFiles(saved.files);
+              setPreview(result);
+              setQueue(saved.queue);
+              setPreviewPage(saved.page);
+              setUsingDraft(true);
+            })
+            .catch((e: Error) => setError(e.message))
+            .finally(() => setBusy(false));
+        }}
+        onDiscard={() => void draft.save(null)}
+      />
       <p>
         Upload UTF-8 CSV exports. Preview cleaning, scores and exclusions before
         saving. Names do not create or overwrite caregiver records.
@@ -736,6 +788,7 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
           onChange={async (e) => {
             setError("");
             setPreview(null);
+            setUsingDraft(false);
             try {
               const selected = Array.from(e.target.files || []);
               if (
@@ -813,6 +866,18 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
       {preview && counts && (
         <>
           <h4>Import preview</h4>
+          <div className="actions" aria-label="Survey import review queue">
+            {[
+              ["all", "All preview rows", previewRows.length],
+              ["birth-date", "Birth dates to verify", previewRows.filter((row) => row.dobText && !row.dob).length],
+              ["identity", "Identity review", counts.review],
+            ].map(([value, text, count]) => (
+              <button key={value} className="secondary" aria-pressed={queue === value}
+                onClick={() => { setQueue(String(value)); setPreviewPage(1); }}>
+                {text} ({count})
+              </button>
+            ))}
+          </div>
           <p role="status">
             Submitted {counts.submitted}; eligible {counts.eligible}; consent
             excluded {counts.excludedConsent}; test excluded{" "}
@@ -831,11 +896,11 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
               "File / row",
               "Cleaned name",
               "Date / phase",
-              "WHOQOL Overall",
+              "WHOQOL domains (0–100)",
               "Six-item ZBI",
               "Outcome / warnings",
             ]}
-            rows={previewRows
+            rows={queuedRows
               .slice((previewPage - 1) * 20, previewPage * 20)
               .map((r, i) => ({
                 id: `${previewPage}-${i}`,
@@ -848,13 +913,22 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
                         {dateLabel(r.surveyDate)}
                       </span>{" "}
                       / {r.phase}
+                      {r.dob && <small>Birth date {dateLabel(r.dob)}</small>}
                     </span>
                   ) : r.exclusion ? (
                     "Excluded"
                   ) : (
                     "Needs date review"
                   ),
-                  r.scores ? displayScore(r.scores.overall) : "",
+                  r.scores ? (
+                    <div key="domain-scores">
+                      {scoreColumns.slice(0, 5).map((column, i) => (
+                        <div key={column}>
+                          {labels[i]}: {displayScore(r.scores![column])}
+                        </div>
+                      ))}
+                    </div>
+                  ) : "",
                   r.scores ? displayScore(r.scores.zbi) : "",
                   <div key="status">
                     {r.disposition}
@@ -876,7 +950,7 @@ function SurveyImport({ onSaved }: { onSaved: (message: string) => void }) {
               sortableColumns: [],
               page: previewPage,
               size: 20,
-              total: previewRows.length,
+              total: queuedRows.length,
               onPage: setPreviewPage,
               onSize: () => {},
             }}
@@ -1481,6 +1555,19 @@ function SurveyDetailForm({
             />
           </label>
         </div>
+        {write && r.suggestedBirthDate && (
+          <p>
+            Birth date read from the export: {dateLabel(r.suggestedBirthDate)}.{" "}
+            <button
+              className="secondary"
+              type="button"
+              disabled={busy || dob === r.suggestedBirthDate}
+              onClick={() => setDob(r.suggestedBirthDate!)}
+            >
+              Use export birth date
+            </button>
+          </p>
+        )}
         {questionKeys.map((key, i) => (
           <label key={key}>
             {key}: {surveyQuestions[i]}
@@ -1489,6 +1576,7 @@ function SurveyDetailForm({
               {String(
                 (r.rawAnswers as Record<string, unknown>)[key] ?? "Missing",
               )}
+              {key === WHOQOL_EXCLUDED_QUESTION && " (excluded from scoring)"}
             </small>
             <select
               aria-label={`Correct ${key}`}

@@ -11,6 +11,7 @@ import {
   cleanSurveyName,
   parseSurveyCSV,
   readSurveyCSV,
+  surveyBirthDate,
   surveyDate,
   surveyHeaders,
   surveyPhase,
@@ -93,8 +94,27 @@ test("independent workbook calculation: correct reverse items, two-question soci
   );
   assert.equal(r.values.Q3, 1);
   assert.equal(r.method, SURVEY_METHOD);
-  answers.Q21 = 99;
-  assert.equal(scoreSurvey(answers).social, 50); // AA deliberately excluded from P3H Social Relations.
+  for (const q21 of [1, 5, 99, "", "unknown"]) {
+    const result = scoreSurvey({ ...answers, Q21: q21 });
+    assert.deepEqual(
+      [
+        result.physical,
+        result.psychological,
+        result.social,
+        result.environment,
+        result.overall,
+      ],
+      [r.physical, r.psychological, r.social, r.environment, r.overall],
+    );
+    assert.ok(!result.warnings.some((warning) => warning.startsWith("Q21:")));
+  }
+  const rows = readSurveyCSV(fakeSurvey());
+  const withoutQ21 = rows
+    .map((row) => quoted(row.filter((_, index) => index !== 26)))
+    .join("\n");
+  const omitted = parseSurveyCSV(withoutQ21, "English")[0];
+  assert.equal(omitted.scores!.social, 50);
+  assert.equal(omitted.scores!.overall, 50);
 });
 test("missing and unknown values never become zeros or get reverse scored; complete-domain policy is explicit", () => {
   const answers = Object.fromEntries(questionKeys.map((q) => [q, "3"]));
@@ -177,6 +197,25 @@ test("CSV quoting, UTF-8 BOM, multiline cells and structural errors", () => {
     /different number/,
   );
   assert.throws(() => readSurveyCSV("one\n\ufffd"), /UTF-8/);
+});
+test("birth dates accept two-digit years from survey exports without changing timestamp parsing", () => {
+  const timestamp = "2026-01-01T03:30:00+08:00";
+  assert.equal(surveyBirthDate("7-Mar-85", timestamp), "1985-03-07");
+  assert.equal(surveyBirthDate("7-sept-05", timestamp), "2005-09-07");
+  assert.equal(surveyBirthDate("01/01/26", timestamp), "2026-01-01");
+  assert.equal(surveyBirthDate("29-Feb-00", timestamp), "2000-02-29");
+  assert.equal(surveyBirthDate("31-Apr-60", timestamp), null);
+  assert.equal(surveyBirthDate("02/01/26", timestamp), null);
+  assert.equal(surveyBirthDate("7-Mar-85", null), null);
+  assert.equal(surveyDate("7/3/85 10:30", true), null);
+  for (const language of ["English", "Mandarin", "Malay / Tamil"] as const) {
+    const row = parseSurveyCSV(fakeSurvey({ 3: "7-Mar-85" }), language)[0];
+    assert.equal(row.dob, "1985-03-07");
+    assert.equal(row.dobText, "7-Mar-85");
+    assert.ok(
+      !row.warnings!.some((warning) => warning.startsWith("Birth date")),
+    );
+  }
 });
 test("duplicate keys use source IDs and timestamps, not names; identical no-ID submissions retain multiplicity", () => {
   const a = parseSurveyCSV(fakeSurvey(), "English")[0],

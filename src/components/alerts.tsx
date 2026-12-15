@@ -1,6 +1,7 @@
 "use client";
 import { FollowUpDialog } from "./follow-up-dialog";
 import { CheckInDialog } from "./checkin-dialog";
+import AlertAcknowledgementDialog from "./alert-acknowledgement-dialog";
 import { Alert } from "@/lib/types";
 import { useState } from "react";
 import { today } from "@/lib/domain";
@@ -8,6 +9,7 @@ import { alertDue, alertGroup, alertGroups } from "@/lib/workflow";
 import { Data, label, day } from "@/lib/types";
 import { Table, Badge, PersonLink, Modal } from "./ui";
 import { useFilters, FilterBar } from "./common";
+import { SavedViews } from "./workspace-preferences";
 export default function Alerts({
   d,
   write,
@@ -33,6 +35,7 @@ export default function Alerts({
 }) {
   const [followUp, setFollowUp] = useState<Alert | null>(null);
   const [checkIn, setCheckIn] = useState<Alert | null>(null);
+  const [acknowledge, setAcknowledge] = useState<Alert | null>(null);
   const [f, setF] = useFilters();
   const [snooze, setSnooze] = useState<string | null>(null),
     [date, setDate] = useState(""),
@@ -52,9 +55,11 @@ export default function Alerts({
   const rows = d.alerts.filter(
     (a) =>
       (!f.q || a.title.toLowerCase().includes(f.q.toLowerCase())) &&
-      (!f.status
-        ? a.status === (f.view === "completed" ? "Completed" : "Pending")
-        : a.status === f.status) &&
+      (f.view === "acknowledged"
+        ? Boolean(a.acknowledgement)
+        : a.status ===
+            (f.status || (f.view === "completed" ? "Completed" : "Pending")) &&
+          (a.status !== "Pending" || !a.acknowledgement)) &&
       (!f.time || alertGroup(a) === f.time) &&
       (f.view !== "my" ||
         a.assignedId === userId ||
@@ -79,9 +84,9 @@ export default function Alerts({
         </div>
       )}
       <p>
-        Birthday, grant and monthly check-in reminders run through the
-        scheduled job and after record changes. Repeated refreshes do not
-        create duplicate alerts.
+        Birthday, grant and monthly check-in reminders run through the scheduled
+        job and after record changes. Repeated refreshes do not create duplicate
+        alerts.
       </p>
       <div className="tabs">
         {[
@@ -91,6 +96,7 @@ export default function Alerts({
           ["high", "High Priority"],
           ["overdue", "Overdue"],
           ["completed", "Completed"],
+          ["acknowledged", "Acknowledged"],
         ].map(([view, name]) => (
           <button
             key={view}
@@ -101,17 +107,22 @@ export default function Alerts({
           </button>
         ))}
       </div>
+      <SavedViews scope="alerts" filters={f} apply={setF} />
       <FilterBar
         search={f.q ?? ""}
         values={f}
         onChange={setF}
         options={[
           { key: "time", label: "Due period", values: alertGroups },
-          {
-            key: "status",
-            label: "Status",
-            values: ["Pending", "Completed", "Dismissed"],
-          },
+          ...(f.view === "acknowledged"
+            ? []
+            : [
+                {
+                  key: "status",
+                  label: "Status",
+                  values: ["Pending", "Completed", "Dismissed"],
+                },
+              ]),
           {
             key: "type",
             label: "Type",
@@ -150,6 +161,11 @@ export default function Alerts({
                       <summary>{a.title}</summary>
                       <p>{a.type}</p>
                       <p className="preserve">{a.notes || "No notes"}</p>
+                      {a.acknowledgement?.note && (
+                        <p className="preserve">
+                          Your note: {a.acknowledgement.note}
+                        </p>
+                      )}
                     </details>,
                     a.personId ? (
                       <PersonLink key="person" id={a.personId}>
@@ -169,10 +185,21 @@ export default function Alerts({
                     </span>,
                     <Badge key="priority">{a.priority}</Badge>,
                     a.assigned?.name ?? "Unassigned",
-                    <Badge key="status">{a.status}</Badge>,
+                    <Badge key="status">
+                      {f.view === "acknowledged" && a.status === "Pending"
+                        ? "Acknowledged"
+                        : a.status}
+                    </Badge>,
                     write ? (
                       <div key="actions" className="row-actions">
-                        {a.status === "Pending" ? (
+                        {f.view === "acknowledged" ? (
+                          <button
+                            className="secondary"
+                            onClick={() => setAcknowledge(a)}
+                          >
+                            Show again
+                          </button>
+                        ) : a.status === "Pending" ? (
                           <>
                             <button
                               className="secondary"
@@ -193,6 +220,12 @@ export default function Alerts({
                                 : a.type === "Monthly check-in"
                                   ? "Record check-in"
                                   : "Complete"}
+                            </button>
+                            <button
+                              className="secondary"
+                              onClick={() => setAcknowledge(a)}
+                            >
+                              Acknowledge
                             </button>
                             <button
                               className="secondary"
@@ -243,8 +276,17 @@ export default function Alerts({
       })}
       {!rows.length && (
         <div className="empty">
-          No matching records. Change your filters or create a reminder.
+          {f.view === "acknowledged"
+            ? "No acknowledged alerts match these filters."
+            : "No matching records. Change your filters or create a reminder."}
         </div>
+      )}
+      {acknowledge && (
+        <AlertAcknowledgementDialog
+          alert={acknowledge}
+          action={followUpAction ?? action}
+          onClose={() => setAcknowledge(null)}
+        />
       )}
       {followUp && (
         <FollowUpDialog
@@ -257,9 +299,7 @@ export default function Alerts({
       {checkIn && checkIn.personId && (
         <CheckInDialog
           personId={checkIn.personId}
-          personName={label(
-            d.people.find((p) => p.id === checkIn.personId)!,
-          )}
+          personName={label(d.people.find((p) => p.id === checkIn.personId)!)}
           action={action}
           onClose={() => setCheckIn(null)}
         />

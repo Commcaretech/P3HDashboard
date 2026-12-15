@@ -16,6 +16,16 @@ export function personFields(kind: string): Field[] {
       label: "Contact number (optional)",
       section: "Contact Details",
     },
+    {
+      key: "preferredContactMethod",
+      label: "Preferred contact method",
+      type: "select",
+      options: [
+        { value: "", label: "Not recorded" },
+        ...opts(["Call", "SMS", "WhatsApp", "Email", "In person", "Other"]),
+      ],
+      section: "Contact Details",
+    },
     { key: "alias", label: "Alias", section: "Overview" },
     { key: "dob", label: "Date of birth", type: "date", section: "Overview" },
     { key: "centre", label: "Centre", section: "Overview" },

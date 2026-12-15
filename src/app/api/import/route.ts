@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
         if (p?.deletedAt) {
           r.action = "Skip";
           r.errors.push(
-            "This Member ID is in Trash. Ask a manager to restore it before importing.",
+            "This member record was removed. Ask a manager to restore it before importing.",
           );
           continue;
         }

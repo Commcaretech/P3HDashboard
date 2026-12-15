@@ -61,6 +61,8 @@ export async function recordCheckIn(
           "Choose a valid check-in date, no later than today",
         ),
       notes: z.string().max(12000).default(""),
+      outcome: z.enum(["Contacted", "Unable to reach"]).default("Contacted"),
+      retryDate: z.string().optional(),
     })
     .parse(input);
   const p = await requirePersonAccess(tx, u, personId);
@@ -74,6 +76,33 @@ export async function recordCheckIn(
   const pending = await tx.alert.findMany({
     where: { personId: p.id, type: CHECKIN_TYPE, status: "Pending" },
   });
+  if (v.outcome === "Unable to reach") {
+    if (!v.retryDate || parseDate(v.retryDate) !== v.retryDate || v.retryDate <= today())
+      throw new Error("Choose a retry date after today.");
+    const retry = new Date(v.retryDate);
+    if (pending.length)
+      await tx.alert.updateMany({
+        where: { id: { in: pending.map((a) => a.id) }, status: "Pending" },
+        data: { snoozedUntil: retry },
+      });
+    else
+      await tx.alert.create({
+        data: {
+          title: checkInTitle(p.name || p.alias || p.memberId || "Caregiver"),
+          personId: p.id,
+          type: CHECKIN_TYPE,
+          assignedId: p.assignedId,
+          dueDate: retry,
+          activeFollowUpKey: checkInFollowUpKey(p.id),
+        },
+      });
+    await audit(tx, u.id, "Check-in attempt recorded", "Person", p.id, null, {
+      date: v.date,
+      retryDate: v.retryDate,
+      notes: v.notes,
+    });
+    return p;
+  }
   for (const a of pending)
     await tx.alert.update({
       where: { id: a.id },
@@ -88,7 +117,11 @@ export async function recordCheckIn(
     });
   const updated = await tx.person.update({
     where: { id: p.id },
-    data: { lastContactedAt: new Date(v.date) },
+    data: {
+      lastContactedAt: new Date(
+        [before.lastContactedAt ?? "", v.date].sort().at(-1)!,
+      ),
+    },
   });
   await audit(tx, u.id, "Check-in recorded", "Person", p.id, before, {
     lastContactedAt: v.date,

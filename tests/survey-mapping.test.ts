@@ -444,25 +444,23 @@ test("sample NCSS exports parse, score completely, and carry identity fields in 
   // can point at another copy of the same three files.
   const dir =
     process.env.NCSS_SAMPLE_DIR ?? resolve("tests/fixtures/ncss-sample");
-  const files: [string, "English" | "Mandarin" | "Malay / Tamil", number][] = [
-    ["English Survey Data.csv", "English", 8],
-    ["Mandarin Survey Data.csv", "Mandarin", 10],
-    ["Malay and Tamil Survey Data.csv", "Malay / Tamil", 8],
-  ];
-  for (const [name, language, eligible] of files) {
+  const files = [
+    ["English Survey Data.csv", "English", 8, 7],
+    ["Mandarin Survey Data.csv", "Mandarin", 10, 10],
+    ["Malay and Tamil Survey Data.csv", "Malay / Tamil", 8, 8],
+  ] as const;
+  for (const [name, language, eligible, birthDatesRead] of files) {
     const rows = parseSurveyCSV(readFileSync(resolve(dir, name), "utf8"), language);
     const ok = rows.filter((r) => !r.exclusion);
     assert.equal(ok.length, eligible, `${name} eligible rows`);
+    assert.equal(ok.filter((r) => r.dob).length, birthDatesRead);
     for (const r of ok) {
-      // Identity is the initials column plus the submitted birth-date text.
-      // The sample uses two-digit years with month names, which the parser
-      // deliberately never infers, so the date stays text with a warning.
       assert.ok(r.cleanedName, `${name} row ${r.rowNumber} has initials`);
       assert.ok(r.dobText, `${name} row ${r.rowNumber} has a birth date`);
-      assert.equal(r.dob, null);
-      assert.ok(
-        (r.warnings ?? []).some((w) => w.includes("Birth date requires")),
-        `${name} row ${r.rowNumber} flags its birth date for verification`,
+      assert.equal(
+        (r.warnings ?? []).some((w) => w.startsWith("Birth date")),
+        !r.dob,
+        `${name} row ${r.rowNumber} flags an unreadable birth date`,
       );
       assert.ok(
         r.scores && r.scores.overall !== null && r.scores.zbi !== null,

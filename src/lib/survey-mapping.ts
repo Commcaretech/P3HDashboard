@@ -183,7 +183,7 @@ export function classifyMappingRows(
     if (member.status === "Archived")
       return { ...base, status: "unknown", reason: "Member is archived" };
     if (member.deletedAt)
-      return { ...base, status: "unknown", reason: "Member is in Trash" };
+      return { ...base, status: "unknown", reason: "Member record was removed" };
     const memberDob = member.dob
       ? member.dob.toISOString().slice(0, 10)
       : "";

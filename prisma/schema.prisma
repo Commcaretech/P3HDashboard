@@ -53,6 +53,7 @@ model Person {
  memberId String? @unique
  name String @default("")
  contactNumber String @default("")
+ preferredContactMethod String @default("")
  alias String @default("")
  dob DateTime?
  centre String @default("")

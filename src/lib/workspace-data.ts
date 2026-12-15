@@ -1,8 +1,9 @@
 import { db, personInclude, programmeInclude } from "./db";
-import { AccessUser, personScope, programmeScope, alertScope } from "./access";
+import { AccessUser, personScope, programmeScope, alertScope, surveyScope } from "./access";
 import { birthday, today } from "./domain";
 import { closedGrant } from "./follow-up";
 import { can } from "./domain";
+import { alertAcknowledgements } from "./alert-acknowledgements";
 export const emptyData = () => ({
   people: [],
   programmes: [],
@@ -176,6 +177,42 @@ export async function workspaceData(
           })
         : Promise.resolve([]),
     ]);
+    const surveys = await db.surveyResponse.findMany({
+      where: { AND: [surveyScope(u), { personId: p.id }] },
+      select: { id: true },
+      orderBy: { updatedAt: "desc" },
+      take: 300,
+    });
+    const activity = await db.auditLog.findMany({
+      where: {
+        OR: [
+          { entityType: "Person", entityId: p.id,
+            action: { in: ["Check-in recorded", "Check-in attempt recorded"] } },
+          { entityType: "Grant", entityId: { in: grants.map((grant) => grant.id) },
+            action: { in: ["Grant updated", "Follow-up completed", "Follow-up resolved"] } },
+          { entityType: "SurveyResponse", entityId: { in: surveys.map((survey) => survey.id) },
+            action: { in: ["Survey identity linked", "Survey correction"] } },
+        ],
+      },
+      select: { id: true, entityId: true, action: true, timestamp: true,
+        changes: true, user: { select: { name: true } } },
+      orderBy: [{ timestamp: "desc" }, { id: "desc" }],
+      take: 50,
+    });
+    const grantNames = new Map(grants.map((grant) => [grant.id, grant.scheme.name]));
+    const caseHistory = activity.map((event) => {
+      const changes = event.changes as { after?: Record<string, unknown> } | null;
+      const after = changes?.after;
+      const date = after?.date || after?.lastContactedAt || after?.completedAt;
+      const detail = [grantNames.get(event.entityId), after?.outcome, after?.notes]
+        .filter((value): value is string => typeof value === "string" && Boolean(value));
+      if (typeof after?.retryDate === "string") detail.push(`Retry on ${after.retryDate}`);
+      return {
+        id: event.id, action: event.action, staff: event.user.name,
+        date: typeof date === "string" ? date : event.timestamp.toISOString(),
+        detail: detail.join(" · "),
+      };
+    });
     return {
       ...base,
       staff,
@@ -184,6 +221,7 @@ export async function workspaceData(
       grants,
       alerts,
       audit,
+      caseHistory,
     };
   }
   if (section === "matching") {
@@ -328,7 +366,7 @@ export async function workspaceData(
     };
   }
   if (section === "alerts") {
-    const [alerts, grants, people] = await Promise.all([
+    const [alerts, grants, people, acknowledgementFor] = await Promise.all([
       db.alert.findMany({
         where: alertScope(u),
         include: { assigned: { select: { name: true } } },
@@ -352,6 +390,7 @@ export async function workspaceData(
           updatedAt: true,
         },
       }),
+      alertAcknowledgements(db, u.id),
     ]);
     return {
       ...base,
@@ -366,7 +405,10 @@ export async function workspaceData(
         recipientLinks: [],
         participations: [],
       })),
-      alerts,
+      alerts: alerts.map((alert) => ({
+        ...alert,
+        acknowledgement: acknowledgementFor(alert),
+      })),
       grants,
     };
   }

@@ -3,7 +3,9 @@ import {
   normaliseSurveyText,
   questionKeys,
   scoreSurvey,
+  surveyDay,
   surveyQuestions,
+  WHOQOL_EXCLUDED_QUESTION,
 } from "./survey-scoring";
 
 export const surveyLanguages = [
@@ -129,6 +131,54 @@ export function surveyPhase(value: string) {
     return "Annual";
   return "Needs Review";
 }
+const birthMonths = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+export function surveyBirthDate(
+  value: string,
+  submittedAt: string | Date | null,
+): string | null {
+  const text = value.trim();
+  const submittedDay = submittedAt ? surveyDay(submittedAt) : null;
+  const fullDate = surveyDate(text);
+  if (fullDate)
+    return !submittedDay || fullDate <= submittedDay ? fullDate : null;
+
+  const parts = /^(\d{1,2})[/-](\d{1,2}|[a-z]+)[/-](\d{2}|\d{4})$/i.exec(text);
+  if (!parts) return null;
+  const [, day, monthText, yearText] = parts;
+  const name = monthText.toLowerCase();
+  const month = /^\d+$/.test(name)
+    ? Number(name)
+    : birthMonths.findIndex(
+        (fullName) =>
+          name === fullName ||
+          name === fullName.slice(0, 3) ||
+          (name === "sept" && fullName === "september"),
+      ) + 1;
+  let year = Number(yearText);
+  if (yearText.length === 2) {
+    if (!submittedDay) return null;
+    const submittedYear = Number(submittedDay.slice(0, 4));
+    year += Math.floor(submittedYear / 100) * 100;
+    if (year > submittedYear) year -= 100;
+  }
+  const dob = surveyDate(`${day}/${month}/${year}`);
+  return dob && (!submittedDay || dob <= submittedDay) ? dob : null;
+}
+
 export function metadataWarnings(r: {
   cleanedName: string;
   surveyDate: unknown;
@@ -141,7 +191,7 @@ export function metadataWarnings(r: {
     !r.surveyDate && "Invalid or missing timestamp",
     r.phase === "Needs Review" && "Missing or unrecognised survey phase",
     Boolean(r.dobText && !r.dob) &&
-      "Birth date requires verification (two-digit years are never inferred)",
+      "Birth date could not be read. Verify the original date.",
   ].filter(Boolean) as string[];
 }
 export type ParsedSurvey = {
@@ -171,13 +221,18 @@ export function parseSurveyCSV(
     throw new Error("Choose a supported survey language/export.");
   const csv = readSurveyCSV(content),
     headers = csv[0].map(normaliseSurveyText);
-  const indices = surveyHeaders.map((h) => {
+  const indices = surveyHeaders.map((h, column) => {
     const prefix = normaliseSurveyText(h);
     const hits = headers
       .map((text, i) =>
         text === prefix || text.startsWith(prefix + " ") ? i : -1,
       )
       .filter((i) => i >= 0);
+    if (
+      !hits.length &&
+      questionKeys[column - metadataHeaders.length] === WHOQOL_EXCLUDED_QUESTION
+    )
+      return -1;
     if (hits.length !== 1)
       throw new Error(
         `Unknown survey template: missing or ambiguous question '${h}'. No column-position guessing was used.`,
@@ -190,7 +245,7 @@ export function parseSurveyCSV(
       throw new Error(
         `Row ${i + 2} has a different number of fields from its headers.`,
       );
-    const row = indices.map((j) => source[j].trim()),
+    const row = indices.map((j) => (j === -1 ? "" : source[j].trim())),
       consent = row[5].toLowerCase();
     const exclusion = !["yes", "是", "同意", "ya", "ஆம்"].includes(consent)
       ? "Consent not granted"
@@ -204,7 +259,7 @@ export function parseSurveyCSV(
     );
     const scores = scoreSurvey(answers),
       date = surveyDate(row[1], true),
-      dob = surveyDate(row[3]);
+      dob = surveyBirthDate(row[3], date);
     // Scope response IDs by export language. Timestamp protects reused source IDs.
     // Missing source IDs use canonical content + occurrence ordinal, preserving
     // two identical submissions within an export without multiplying reimports.

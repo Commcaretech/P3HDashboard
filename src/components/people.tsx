@@ -6,6 +6,7 @@ import { Data, Person, label } from "@/lib/types";
 import { Table, Badge, PersonLink, ActionMenu } from "./ui";
 import { useFilters, FilterBar, names, request } from "./common";
 import { TrashButton } from "./trash";
+import { SavedViews } from "./workspace-preferences";
 export default function People({
   d,
   kind,
@@ -82,6 +83,9 @@ export default function People({
   const people = result.people,
     filtered = people;
   const change = (v: Record<string, string>) => setF({ ...v, page: "1" });
+  const scope = kind === "Member" ? "members" : "care-recipients";
+  const returnTo = (id: string) =>
+    `/${scope}?${new URLSearchParams(f)}#record-row-${encodeURIComponent(id)}`;
   return (
     <div className="people-directory">
       {write && (
@@ -103,6 +107,7 @@ export default function People({
             : "Separate profiles linked to caregivers"}
         </p>
       </div>
+      <SavedViews key={scope} scope={scope} filters={f} apply={change} />
       <FilterBar
         search={f.q ?? ""}
         values={f}
@@ -204,7 +209,7 @@ export default function People({
           id: p.id,
           sort: label(p),
           cells: [
-            <PersonLink id={p.id} key="name">
+            <PersonLink id={p.id} key="name" returnTo={returnTo(p.id)}>
               {label(p)}
               <small>
                 {p.kind === "Member" ? (
@@ -268,7 +273,7 @@ export default function People({
               )),
             write ? (
               <ActionMenu key="actions" label={`Actions for ${label(p)}`}>
-                <PersonLink id={p.id}>View profile</PersonLink>
+                <PersonLink id={p.id} returnTo={returnTo(p.id)}>View profile</PersonLink>
                 <button className="secondary" onClick={() => onEdit(p)}>
                   Edit
                 </button>

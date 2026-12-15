@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { calculateFollowUp } from "@/lib/follow-up";
 import type { BadgeTone } from "@/lib/domain";
 import Link from "next/link";
@@ -74,6 +74,7 @@ export function Editor({
   onClose: () => void;
   confirm?: boolean;
 }) {
+  const editorId = useId();
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(
       fields.map((f) => [f.key, String(initial[f.key] ?? "")]),
@@ -226,6 +227,7 @@ export function Editor({
                 />
               ) : f.type === "textarea" ? (
                 <textarea
+                  aria-describedby={error && (error.includes(f.key) || error.includes(f.label)) ? `${editorId}-${f.key}-error` : undefined}
                   aria-label={f.label}
                   aria-required={f.required}
                   aria-invalid={Boolean(
@@ -237,6 +239,7 @@ export function Editor({
                 />
               ) : f.type === "select" ? (
                 <select
+                  aria-describedby={error && (error.includes(f.key) || error.includes(f.label)) ? `${editorId}-${f.key}-error` : undefined}
                   aria-label={f.label}
                   aria-required={f.required}
                   aria-invalid={Boolean(
@@ -262,6 +265,7 @@ export function Editor({
                 </select>
               ) : (
                 <input
+                  aria-describedby={error && (error.includes(f.key) || error.includes(f.label)) ? `${editorId}-${f.key}-error` : undefined}
                   aria-label={f.label}
                   aria-required={f.required}
                   aria-invalid={Boolean(
@@ -284,7 +288,7 @@ export function Editor({
               )}
               {f.hint && <small>{f.hint}</small>}
               {error && (error.includes(f.key) || error.includes(f.label)) && (
-                <small className="error">{error}</small>
+                <small className="error" id={`${editorId}-${f.key}-error`}>{error}</small>
               )}
             </label>
           ))}
@@ -517,6 +521,16 @@ export function Table({
         );
       });
   const effectiveSize = server?.size ?? size;
+  const returnedRow = useRef("");
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#record-row-") || returnedRow.current === hash) return;
+    const row = document.getElementById(hash.slice(1));
+    if (row) {
+      returnedRow.current = hash;
+      row.scrollIntoView({ block: "center" });
+    }
+  }, [rows]);
   const total = server?.total ?? rows.length;
   const pages = Math.max(1, Math.ceil(total / effectiveSize)),
     active = Math.min(server?.page ?? page, pages);
@@ -563,7 +577,7 @@ export function Table({
               ? sorted
               : sorted.slice((active - 1) * size, active * size)
             ).map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} id={`record-row-${encodeURIComponent(r.id)}`}>
                 {r.cells.map((c, i) => (
                   <td key={i} data-label={headers[i]}>
                     {c}
@@ -639,9 +653,11 @@ export function Table({
 export function PersonLink({
   id,
   children,
+  returnTo,
 }: {
   id: string;
   children: React.ReactNode;
+  returnTo?: string;
 }) {
-  return <Link href={`/people/${id}`}>{children}</Link>;
+  return <Link href={`/people/${id}${returnTo ? `?backTo=${encodeURIComponent(returnTo)}` : ""}`}>{children}</Link>;
 }

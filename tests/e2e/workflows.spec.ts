@@ -2907,21 +2907,21 @@ test("Trash and Restore work for every main record type without erasing linked h
   for (const record of cases) {
     await page.goto(record.path);
     await page
-      .getByRole("button", { name: "Move to Trash", exact: true })
+      .getByRole("button", { name: "Remove from active records", exact: true })
       .first()
       .click();
     let dialog = page.getByRole("dialog");
     await expect(
       dialog.getByRole("button", {
-        name: "Confirm Move to Trash",
+        name: "Confirm removal",
         exact: true,
       }),
     ).toBeDisabled();
     await dialog
-      .getByLabel("I confirm moving this record", { exact: false })
+      .getByLabel("I confirm removing this record", { exact: false })
       .check();
     await dialog
-      .getByRole("button", { name: "Confirm Move to Trash", exact: true })
+      .getByRole("button", { name: "Confirm removal", exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
     const preview = await (
@@ -2995,7 +2995,7 @@ test("Trash and Restore work for every main record type without erasing linked h
   for (const width of [1440, 768, 390, 375]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(
-      page.getByRole("heading", { name: "Trash", exact: true }).first(),
+      page.getByRole("heading", { name: "Removed records", exact: true }).first(),
     ).toBeVisible();
     await expect(
       mobileTrashRow.getByRole("button", { name: "Restore", exact: true }),

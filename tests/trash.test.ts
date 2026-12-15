@@ -416,7 +416,7 @@ test("surveys in Trash disappear from outcomes and exports and cannot be recreat
   await change(u, "survey", r.id, "move");
   assert.equal((await surveyOverview(u, {})).responses, before.responses - 1);
   const preview = await previewSurveys(u, input);
-  assert.match(preview.files[0].rows[0].disposition, /In Trash/);
+  assert.match(preview.files[0].rows[0].disposition, /Removed/);
   const repeat = await db.$transaction((tx) => importSurveys(tx, u, input));
   assert.equal(repeat.batches[0].saved, 0);
   assert.equal(

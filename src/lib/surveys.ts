@@ -14,6 +14,7 @@ import {
   metadataWarnings,
   normaliseAlias,
   parseSurveyCSV,
+  surveyBirthDate,
   surveyDate,
   surveyLanguages,
   surveyPhases,
@@ -134,7 +135,7 @@ export async function previewSurveys(
       const disposition =
         r.exclusion ||
         (r.sourceKey && trashed.has(r.sourceKey)
-          ? "In Trash ? restore the original record"
+          ? "Removed. Restore the original record."
           : "") ||
         (prior
           ? prior === r.contentHash
@@ -178,7 +179,7 @@ export function importSummary(
     duplicates: rows.filter(
       (r) =>
         r.disposition === "Already imported" ||
-        r.disposition.startsWith("In Trash"),
+        r.disposition.startsWith("Removed"),
     ).length,
     conflicts: rows.filter((r) => r.disposition.startsWith("Source conflict"))
       .length,
@@ -323,7 +324,13 @@ export async function surveyDetail(u: AccessUser, id: string) {
     },
     orderBy: [{ timestamp: "desc" }, { id: "desc" }],
   });
-  return { ...response, corrections };
+  return {
+    ...response,
+    corrections,
+    suggestedBirthDate: response.dob
+      ? null
+      : surveyBirthDate(response.dobText, response.surveyDate),
+  };
 }
 export async function surveyCandidates(u: AccessUser, id: string, q: string) {
   if (!can(u.role, "write"))
@@ -647,7 +654,7 @@ export async function updateSurvey(tx: Tx, u: AccessUser, input: unknown) {
         : v.surveyDate
           ? surveyDate(v.surveyDate, true)
           : null;
-    const dob = v.dob === undefined ? r.dob : v.dob ? surveyDate(v.dob) : null;
+    const dob = v.dob === undefined ? r.dob : v.dob ? surveyBirthDate(v.dob, date) : null;
     if ((v.surveyDate && !date) || (v.dob && !dob))
       throw new Error(
         "Enter valid dates. A timestamp requires an explicit offset or Singapore date and time.",
@@ -747,6 +754,7 @@ export function surveyFilters(u: AccessUser, f: Record<string, string>) {
   else if (f.match) and.push({ matchStatus: f.match });
   if (f.personId) and.push({ personId: f.personId });
   if (f.quality === "warnings") and.push({ NOT: { warnings: { equals: [] } } });
+  if (f.quality === "birth-date") and.push({ dob: null, dobText: { not: "" } });
   if (f.review === "1")
     and.push({
       OR: [

@@ -1,24 +1,25 @@
 "use client";
 import { useState } from "react";
 import { today } from "@/lib/domain";
+import { addDays } from "@/lib/follow-up";
 import { Modal } from "./ui";
 export function CheckInDialog({
   personId,
   personName,
   action,
   onClose,
+  onSaved,
 }: {
   personId: string;
   personName?: string;
-  action: (
-    a: string,
-    v: Record<string, unknown>,
-    id?: string,
-  ) => Promise<void>;
+  action: (a: string, v: Record<string, unknown>, id?: string) => Promise<void>;
   onClose: () => void;
+  onSaved?: (message: string) => void;
 }) {
   const [date, setDate] = useState(today()),
     [notes, setNotes] = useState(""),
+    [outcome, setOutcome] = useState("Contacted"),
+    [retryDate, setRetryDate] = useState(addDays(today(), 1)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -34,7 +35,16 @@ export function CheckInDialog({
           setBusy(true);
           setError("");
           try {
-            await action("recordCheckIn", { date, notes }, personId);
+            await action(
+              "recordCheckIn",
+              { date, notes, outcome, retryDate },
+              personId,
+            );
+            onSaved?.(
+              outcome === "Contacted"
+                ? "Check-in recorded."
+                : `Contact attempt recorded. Retry on ${retryDate}.`,
+            );
             onClose();
           } catch (e) {
             setError(e instanceof Error ? e.message : "Unable to save");
@@ -47,7 +57,6 @@ export function CheckInDialog({
           {personName
             ? `Record contact with ${personName}.`
             : "Record contact with this caregiver."}{" "}
-          The next check-in is due 30 days after this date.
         </p>
         {error && (
           <p role="alert" className="error">
@@ -66,6 +75,28 @@ export function CheckInDialog({
               onChange={(e) => setDate(e.target.value)}
             />
           </label>
+          <label>
+            Contact outcome
+            <select
+              value={outcome}
+              onChange={(e) => setOutcome(e.target.value)}
+            >
+              <option>Contacted</option>
+              <option>Unable to reach</option>
+            </select>
+          </label>
+          {outcome === "Unable to reach" && (
+            <label>
+              Retry date
+              <input
+                type="date"
+                required
+                min={addDays(today(), 1)}
+                value={retryDate}
+                onChange={(e) => setRetryDate(e.target.value)}
+              />
+            </label>
+          )}
           <label>
             Notes (optional)
             <textarea

@@ -19,6 +19,7 @@ import { mobilityCompatible } from "@/lib/matching";
 import { calculateFollowUp, closedGrant } from "@/lib/follow-up";
 import { completeFollowUp } from "@/lib/follow-up-service";
 import { completeCheckInAlert, recordCheckIn } from "@/lib/checkin";
+import { updateAlertAcknowledgement } from "@/lib/alert-acknowledgements";
 import {
   assertStaffIdentifiersAvailable,
   createStaffAccount,
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest) {
           "grant",
           "alert",
           "alertStatus",
+          "alertAcknowledgement",
           "snooze",
           "userAccess",
           "archive",
@@ -421,6 +423,8 @@ export async function POST(req: NextRequest) {
             await audit(tx, u.id, "Alert created", "Alert", a.id, null, v);
             return a;
           }
+          if (b.action === "alertAcknowledgement")
+            return updateAlertAcknowledgement(tx, u, b.id ?? "", b.data);
           if (b.action === "snooze") {
             const v = z
               .object({

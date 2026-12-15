@@ -13,6 +13,7 @@ import { supportFromNotes } from "@/lib/support-notes";
 import { Table, Editor, Badge } from "./ui";
 import { request } from "./common";
 import StaffTagSettings from "./staff-tag-settings";
+import { ImportDraftControls, useWorkspacePreference } from "./workspace-preferences";
 type ReviewRow = ImportRow & {
   excel?: Record<string, string>;
   confirmedRecipient?: boolean;
@@ -21,6 +22,23 @@ type ReviewRow = ImportRow & {
   assessmentOwner?: string;
   applyMappedStaff?: boolean;
 };
+type Workbook = {
+  headers: string[];
+  rawRows: Record<string, string | number>[];
+  filename: string;
+  date1904: boolean;
+};
+type ImportDraft = {
+  book: Workbook;
+  mapping: Record<string, string>;
+  rows: ReviewRow[];
+  category: string;
+  selected: number[];
+};
+const candidateTag = /^[A-Z]{2,6}$/;
+const possibleStaffTag = (row: ReviewRow) =>
+  !row.staffTag?.match && row.tags.split(/[,;\n|]+/)
+    .some((value) => candidateTag.test(value.trim().toUpperCase()));
 async function post(body: unknown) {
   const r = await apiFetch("/api/import", {
     method: "POST",
@@ -36,12 +54,7 @@ export default function ImportWizard({
 }: {
   onImported: () => Promise<void>;
 }) {
-  const [book, setBook] = useState<{
-      headers: string[];
-      rawRows: Record<string, string | number>[];
-      filename: string;
-      date1904: boolean;
-    } | null>(null),
+  const [book, setBook] = useState<Workbook | null>(null),
     [mapping, setMapping] = useState<Record<string, string>>({}),
     [rows, setRows] = useState<ReviewRow[]>([]),
     [review, setReview] = useState<ReviewRow | null>(null),
@@ -59,6 +72,15 @@ export default function ImportWizard({
     [stage, setStage] = useState(1);
   const [category, setCategory] = useState("All"),
     [selected, setSelected] = useState<Set<number>>(new Set());
+  const draft = useWorkspacePreference<ImportDraft>("member-import-draft");
+  const [usingDraft, setUsingDraft] = useState(false);
+  const reviewGroups = [
+    { name: "Possible unmapped staff tags", rows: rows.filter((r) => !r.staffTag?.issue && possibleStaffTag(r)) },
+    { name: "Conflicting staff assignments", rows: rows.filter((r) =>
+      Boolean(r.staffTag?.issue || (r.currentAssigneeId && r.staffTag?.match && r.currentAssigneeId !== r.staffTag.match.id))) },
+    { name: "Workbook errors", rows: rows.filter((r) => r.errors.length > 0) },
+  ];
+  const queueRows = reviewGroups.find((group) => group.name === category)?.rows;
   const tagSuggestions = useMemo(() => {
     const tags = new Map<string, Set<string>>();
     for (const row of rows) {
@@ -67,7 +89,7 @@ export default function ImportWizard({
       for (const tag of row.tags
         .split(/[,;\n|]+/)
         .map((value) => value.trim().toUpperCase())) {
-        if (/^[A-Z]{2,6}$/.test(tag)) current.add(tag);
+        if (candidateTag.test(tag)) current.add(tag);
       }
       tags.set(row.centre, current);
     }
@@ -141,6 +163,33 @@ export default function ImportWizard({
   };
   return (
     <>
+      <ImportDraftControls
+        exists={Boolean(draft.value)}
+        busy={busy || draft.busy}
+        error={draft.error}
+        canSave={stage === 3 && Boolean(book)}
+        onSave={() => {
+          if (book) void draft.save({ book, mapping, rows, category, selected: [...selected] })
+            .then((saved) => { if (saved) setUsingDraft(true); });
+        }}
+        onResume={() => void work(async () => {
+          const saved = draft.value;
+          if (!saved) return;
+          const matches = await staffPreview(saved.rows);
+          setBook(saved.book);
+          setMapping(saved.mapping);
+          setRows(saved.rows.map((row) => ({
+            ...row, staffTag: matches.get(row.rowNumber),
+            applyMappedStaff: row.applyMappedStaff &&
+              row.staffTag?.match?.id === matches.get(row.rowNumber)?.match?.id,
+          })));
+          setCategory(saved.category);
+          setSelected(new Set(saved.selected));
+          setUsingDraft(true);
+          setStage(3);
+        })}
+        onDiscard={() => void draft.save(null)}
+      />
       <div className="steps">
         {[
           "Select workbook",
@@ -184,6 +233,7 @@ export default function ImportWizard({
                   });
                   const j = await r.json();
                   if (!r.ok) throw new Error(j.error);
+                  setUsingDraft(false);
                   setBook(j);
                   setMapping(
                     Object.fromEntries(
@@ -257,6 +307,21 @@ export default function ImportWizard({
       )}
       {stage === 3 && book && (
         <>
+          <section className="panel" aria-label="Workbook review queue">
+            <h3>Review queue</h3>
+            {reviewGroups.map((group) => (
+              <details key={group.name}>
+                <summary>{group.name} ({group.rows.length})</summary>
+                {group.rows.length ? group.rows.slice(0, 12).map((row) => (
+                  <button type="button" className="secondary" key={row.rowNumber}
+                    onClick={() => setReview(row)}>Review row {row.rowNumber}</button>
+                )) : <p>No rows need review.</p>}
+                {group.rows.length > 12 && <button type="button" className="secondary"
+                  onClick={() => setCategory(group.name)}>Show all {group.rows.length} rows</button>}
+              </details>
+            ))}
+            <Link href="/surveys?view=review">Review saved survey responses</Link>
+          </section>
           <details className="panel">
             <summary>Map staff tags from this workbook</summary>
             <StaffTagSettings
@@ -364,8 +429,7 @@ export default function ImportWizard({
               "Action",
               "Review",
             ]}
-            rows={rows
-              .filter((r) => reviewCategory(r, category))
+            rows={(queueRows ?? rows.filter((r) => reviewCategory(r, category)))
               .map((r) => ({
                 id: String(r.rowNumber),
                 sort: String(r.rowNumber).padStart(6, "0"),
@@ -590,6 +654,7 @@ export default function ImportWizard({
                     return;
                   }
                   setStage(4);
+                  if (usingDraft) await draft.save(null);
                   await onImported();
                 })
               }

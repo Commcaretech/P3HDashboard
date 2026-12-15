@@ -27,6 +27,8 @@ const { completeFollowUp } = await import("../src/lib/follow-up-service");
 const { dueItems } = await import("../src/lib/notifications");
 const { today } = await import("../src/lib/domain");
 const { addDays } = await import("../src/lib/follow-up");
+const { alertAcknowledgements, updateAlertAcknowledgement } =
+  await import("../src/lib/alert-acknowledgements");
 after(() => db.$disconnect());
 const date = today();
 const u = await db.user.create({
@@ -59,6 +61,104 @@ const checkins = (personId: string, status = "Pending") =>
   db.alert.findMany({
     where: { personId, type: "Monthly check-in", status },
   });
+test("an unsuccessful contact attempt schedules a retry without recording successful contact", async () => {
+  const member = await makeMember("CONTACT-RETRY-FAKE", { lastContactedAt: new Date(addDays(date, -40)) });
+  const alert = await db.alert.create({ data: {
+    personId: member.id, assignedId: u.id, type: "Monthly check-in",
+    title: "Fictional check-in", dueDate: new Date(addDays(date, -10)),
+  } });
+  const retryDate = addDays(date, 2);
+  await db.$transaction((tx) => recordCheckIn(tx, u, member.id, {
+    date, outcome: "Unable to reach", retryDate, notes: "Fictional call attempt",
+  }));
+  const saved = await db.alert.findUniqueOrThrow({ where: { id: alert.id } });
+  assert.equal(saved.status, "Pending");
+  assert.equal(saved.snoozedUntil?.toISOString().slice(0, 10), retryDate);
+  assert.deepEqual(saved.dueDate, alert.dueDate);
+  assert.deepEqual((await db.person.findUniqueOrThrow({ where: { id: member.id } })).lastContactedAt, member.lastContactedAt);
+  assert.equal(await db.auditLog.count({ where: {
+    entityId: member.id, userId: u.id, action: "Check-in attempt recorded",
+  } }), 1);
+  await db.person.update({ where: { id: member.id }, data: { status: "Inactive" } });
+});
+test("an early contact retry merges with the regular check-in when it becomes due", async () => {
+  const member = await makeMember("CONTACT-EARLY-RETRY-FAKE", {
+    lastContactedAt: new Date(addDays(date, -29)),
+    onboardingDate: new Date(addDays(date, -100)),
+  });
+  const retryDate = addDays(date, 3);
+  await db.$transaction((tx) => recordCheckIn(tx, u, member.id, {
+    date, outcome: "Unable to reach", retryDate,
+  }));
+  const [planned] = await checkins(member.id);
+  await db.person.update({ where: { id: member.id }, data: {
+    lastContactedAt: new Date(addDays(date, -31)),
+  } });
+  await refreshAlerts();
+  const [merged, ...duplicates] = await checkins(member.id);
+  assert.equal(merged.id, planned.id);
+  assert.equal(merged.snoozedUntil?.toISOString().slice(0, 10), retryDate);
+  assert.deepEqual(duplicates, []);
+  await db.person.update({ where: { id: member.id }, data: { status: "Inactive" } });
+  await refreshAlerts();
+});
+test("acknowledging a reminder hides only this occurrence for the staff member who reviewed it", async () => {
+  const member = await makeMember("ACK-FAKE");
+  const alert = await db.alert.create({
+    data: {
+      title: "Fictional check-in",
+      type: "Monthly check-in",
+      personId: member.id,
+      assignedId: u.id,
+      dueDate: new Date("2026-12-16"),
+      activeFollowUpKey: "checkin:fictional-acknowledgement",
+    },
+  });
+  const other = { ...u, id: "other-staff" };
+  const outsideCentre = { ...u, allowedCentres: [{ centre: "Centre B" }] };
+  const input = {
+    acknowledged: true,
+    dueDate: alert.dueDate.toISOString(),
+    note: "Reviewed today",
+  };
+  const update = (data = input) =>
+    db.$transaction((tx) => updateAlertAcknowledgement(tx, u, alert.id, data));
+
+  await assert.rejects(
+    db.$transaction((tx) =>
+      updateAlertAcknowledgement(tx, outsideCentre, alert.id, input),
+    ),
+    /centre permissions/,
+  );
+  await update();
+  await update();
+  assert.equal(
+    (await alertAcknowledgements(db, u.id))(alert)?.note,
+    input.note,
+  );
+  assert.equal((await alertAcknowledgements(db, other.id))(alert), null);
+  assert.deepEqual(
+    await db.alert.findUniqueOrThrow({ where: { id: alert.id } }),
+    alert,
+  );
+  assert.equal(
+    await db.auditLog.count({
+      where: { userId: u.id, entityId: alert.id, action: "Alert acknowledged" },
+    }),
+    1,
+  );
+
+  const rescheduled = await db.alert.update({
+    where: { id: alert.id },
+    data: { dueDate: new Date("2026-12-18") },
+  });
+  assert.equal((await alertAcknowledgements(db, u.id))(rescheduled), null);
+  await assert.rejects(update(), /alert date changed/);
+  const current = { ...input, dueDate: rescheduled.dueDate.toISOString() };
+  await update(current);
+  await update({ ...current, acknowledged: false });
+  assert.equal((await alertAcknowledgements(db, u.id))(rescheduled), null);
+});
 test("due at exactly 30 days, not due at 29 days", async () => {
   assert.equal(checkInDueDate("2026-10-28"), "2026-11-27");
   assert.equal(isCheckInDue("2026-10-28", "2026-11-27"), true);
@@ -90,10 +190,7 @@ test("due at exactly 30 days, not due at 29 days", async () => {
     ),
     "2026-04-01",
   );
-  assert.equal(
-    lastContactDate({ createdAt: "2026-02-01" }),
-    "2026-02-01",
-  );
+  assert.equal(lastContactDate({ createdAt: "2026-02-01" }), "2026-02-01");
   const due = await makeMember("CHECKIN-DUE", {
     onboardingDate: new Date(addDays(date, -30)),
   });

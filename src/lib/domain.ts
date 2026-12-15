@@ -121,6 +121,7 @@ export const personSchema = z
     name: text,
     alias: text,
     contactNumber: text,
+    preferredContactMethod: z.enum(["", "Call", "SMS", "WhatsApp", "Email", "In person", "Other"]).default(""),
     dob: date,
     centre: text,
     gender: text,

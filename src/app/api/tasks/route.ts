@@ -6,24 +6,31 @@ import { privateHeaders } from "@/lib/permission-key";
 import { personOptionSelect } from "@/lib/workspace-data";
 import { alertGroup, alertGroupCounts } from "@/lib/workflow";
 import { errorResponse } from "@/lib/http";
+import { alertAcknowledgements } from "@/lib/alert-acknowledgements";
 export async function GET(req: NextRequest) {
   try {
     const u = await requireUser(),
       f = Object.fromEntries(req.nextUrl.searchParams),
-      all = await db.alert.findMany({
-        where: {
-          AND: [
-            alertScope(u),
-            {
-              OR: [
-                { assignedId: u.id },
-                { assignedId: null, person: { assignedId: u.id } },
-              ],
-            },
-          ],
-        },
-        select: { id: true, status: true, dueDate: true, snoozedUntil: true },
-      }),
+      [alertsInScope, acknowledgementFor] = await Promise.all([
+        db.alert.findMany({
+          where: {
+            AND: [
+              alertScope(u),
+              {
+                OR: [
+                  { assignedId: u.id },
+                  { assignedId: null, person: { assignedId: u.id } },
+                ],
+              },
+            ],
+          },
+          select: { id: true, status: true, dueDate: true, snoozedUntil: true },
+        }),
+        alertAcknowledgements(db, u.id),
+      ]),
+      all = alertsInScope.filter(
+        (alert) => alert.status !== "Pending" || !acknowledgementFor(alert),
+      ),
       group = (a: (typeof all)[number]) =>
         a.status === "Completed"
           ? "Completed"
@@ -116,8 +123,6 @@ export async function GET(req: NextRequest) {
         total,
         page,
         size,
-        // Same shared overdue / due-today definition as the Dashboard:
-        // pending alerts grouped by effective due date, across all types.
         counts: alertGroupCounts(all, group),
       },
       { headers: privateHeaders(u) },

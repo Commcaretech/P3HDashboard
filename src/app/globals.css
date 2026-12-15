@@ -741,6 +741,26 @@ tbody tr:hover {
   padding: 5px 9px;
   min-height: 32px;
 }
+.task-row-actions,
+.profile-head .row-actions,
+.saved-views .actions {
+  flex-wrap: wrap;
+}
+.task-row-actions button,
+.profile-head .row-actions button,
+.saved-views button {
+  min-height: 40px;
+  font-size: 0.875rem;
+}
+.saved-views label {
+  min-width: min(11rem, 100%);
+}
+.saved-views form {
+  margin-top: 0.75rem;
+}
+main :is(button, a, input, select, textarea, summary):focus-visible {
+  scroll-margin-block: 5rem 2rem;
+}
 
 /* Badges — one pill system. The <Badge> component maps text to tones. */
 .badge {

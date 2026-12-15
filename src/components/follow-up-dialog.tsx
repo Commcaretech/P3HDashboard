@@ -9,11 +9,13 @@ export function FollowUpDialog({
   d,
   action,
   onClose,
+  onSaved,
 }: {
   alert: Alert;
   d: Data;
   action: (a: string, v: Record<string, unknown>, id?: string) => Promise<void>;
   onClose: () => void;
+  onSaved?: (message: string) => void;
 }) {
   const [date, setDate] = useState(today()),
     [outcome, setOutcome] = useState("Contacted"),
@@ -53,6 +55,7 @@ export function FollowUpDialog({
               },
               alert.id,
             );
+            onSaved?.(next ? `Follow-up saved. Next follow-up: ${next}.` : "Follow-up saved.");
             onClose();
           } catch (e) {
             setError(e instanceof Error ? e.message : "Unable to save");

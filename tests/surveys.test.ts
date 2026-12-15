@@ -24,6 +24,7 @@ const {
   surveyCandidates,
   listSurveys,
   surveyHistory,
+  surveyDetail,
   surveyOverview,
   exportSurveys,
   manageSurveyAlias,
@@ -316,21 +317,32 @@ test("controlled manager unlink preserves source, link history and aliases; corr
       payload([
         make(id, {
           2: "Unlink Alias 00000000",
+          3: "1-Jan-60",
           4: "At the end of / After the programme",
           6: "unmapped",
         }),
       ]),
     ),
   );
-  let r = await db.surveyResponse.findFirstOrThrow({
+  const imported = await db.surveyResponse.findFirstOrThrow({
     where: { sourceResponseId: id },
   });
+  assert.equal(imported.dob?.toISOString().slice(0, 10), "1960-01-01");
+  // Simulate a response saved before two-digit birth years were supported.
+  let r = await db.surveyResponse.update({
+    where: { id: imported.id },
+    data: { dob: null },
+  });
+  const detail = await surveyDetail(u, r.id);
+  assert.equal(detail.dob, null);
+  assert.equal(detail.suggestedBirthDate, "1960-01-01");
   await db.$transaction((tx) =>
     updateSurvey(tx, u, {
       action: "correct",
       id: r.id,
       version: r.updatedAt.toISOString(),
       phase: "Annual",
+      dob: detail.suggestedBirthDate!,
       answers: { Q1: 4 },
       notes: "Confirmed original response with staff",
     }),
@@ -339,6 +351,8 @@ test("controlled manager unlink preserves source, link history and aliases; corr
   assert.equal((r.rawAnswers as Record<string, string>).Q1, "unmapped");
   assert.equal(r.phaseText, "At the end of / After the programme");
   assert.equal(r.phase, "Annual");
+  assert.equal(r.dob?.toISOString().slice(0, 10), "1960-01-01");
+  assert.equal(r.dobText, "1-Jan-60");
   await db.$transaction((tx) =>
     updateSurvey(tx, u, {
       action: "link",

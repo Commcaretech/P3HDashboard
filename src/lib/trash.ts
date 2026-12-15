@@ -84,8 +84,8 @@ async function record(
       centre: r.centre,
       parentTrashed: false,
       impact: [
-        `${r._count.grants} grants, ${r._count.surveyResponses} surveys and ${r._count.alerts} reminders stay stored and are hidden while this person is in Trash.`,
-        `${r._count.assessments} assessments, ${r._count.participations} programme records and ${r._count.caregiverLinks + r._count.recipientLinks} care relationships are retained. Linked people and programmes are not moved to Trash.`,
+        `${r._count.grants} grants, ${r._count.surveyResponses} surveys and ${r._count.alerts} reminders are retained and hidden until this record is restored.`,
+        `${r._count.assessments} assessments, ${r._count.participations} programme records and ${r._count.caregiverLinks + r._count.recipientLinks} care relationships are retained. Linked people and programmes remain in their current lists.`,
       ],
     };
   }
@@ -106,7 +106,7 @@ async function record(
       parentTrashed: false,
       impact: [
         `${r._count.participations} participation records and ${r.external?._count.occurrences || 0} imported sessions are retained.`,
-        "The programme is excluded from the catalogue and matching. Synced programmes stay in Trash on subsequent syncs; no source programme is deleted.",
+        "The programme is excluded from the catalogue and matching. Synced programmes stay removed on subsequent syncs, and the source programme is preserved.",
       ],
     };
   }
@@ -174,10 +174,10 @@ export async function changeTrash(tx: Tx, u: AccessUser, input: unknown) {
     r = await record(tx, actor, v.type, v.id);
   if (r.version !== v.version)
     throw new Error(
-      "This record changed. Reload its Trash preview before continuing.",
+      "This record changed. Reload its record preview before continuing.",
     );
   if (v.action === "move" && r.deletedAt)
-    throw new Error("This record is already in Trash.");
+    throw new Error("This record has already been removed.");
   if (v.action === "restore" && !r.deletedAt)
     throw new Error("This record has already been restored.");
   if (v.action === "restore" && r.parentTrashed)
@@ -203,7 +203,7 @@ export async function changeTrash(tx: Tx, u: AccessUser, input: unknown) {
           : await tx.surveyResponse.updateMany({ where, data });
   if (result.count !== 1)
     throw new Error(
-      "This record changed. Reload its Trash preview before continuing.",
+      "This record changed. Reload its record preview before continuing.",
     );
   if (v.type === "person") await reconcileAlerts(tx, { personIds: [v.id] });
   if (v.type === "grant") await reconcileAlerts(tx, { grantIds: [v.id] });
@@ -240,13 +240,13 @@ export async function listTrash(
     q = (f.q || "").slice(0, 150);
   let cursor: z.infer<typeof cursorSchema> | null = null;
   if (f.cursor) {
-    if (f.cursor.length > 600) throw new Error("Invalid Trash page.");
+    if (f.cursor.length > 600) throw new Error("Invalid page of removed records.");
     try {
       cursor = cursorSchema.parse(
         JSON.parse(Buffer.from(f.cursor, "base64url").toString("utf8")),
       );
     } catch {
-      throw new Error("Invalid Trash page.");
+      throw new Error("Invalid page of removed records.");
     }
   }
   const after = (t: TrashType) =>

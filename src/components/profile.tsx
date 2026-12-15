@@ -11,7 +11,8 @@ import { completeness, alertDue } from "@/lib/workflow";
 import { names, Editing } from "./common";
 import { grantStatusTone, schemeLabel } from "@/lib/domain";
 import { grantDatesFromNotes } from "@/lib/grant-note-dates";
-import { lastContactDate } from "@/lib/checkin";
+import { checkInDueDate, lastContactDate } from "@/lib/checkin";
+import { useSearchParams } from "next/navigation";
 import { CheckInDialog } from "./checkin-dialog";
 import { TrashButton } from "./trash";
 export default function Profile({
@@ -49,6 +50,11 @@ export default function Profile({
 }) {
   const [tab, setTab] = useState("Overview");
   const [checkIn, setCheckIn] = useState(false);
+  const backTo = useSearchParams().get("backTo");
+  const returnTo =
+    backTo && /^\/(members|care-recipients|my-work)(?:[?#]|$)/.test(backTo)
+      ? backTo
+      : null;
   const p = d.people.find((x) => x.id === id);
   if (!p)
     return (
@@ -75,8 +81,20 @@ export default function Profile({
   const next = alerts
     .filter((a) => a.status === "Pending")
     .sort((a, b) => alertDue(a).localeCompare(alertDue(b)))[0];
+  const successfulContact = [
+    p.lastContactedAt,
+    ...relatedGrants.flatMap((g) =>
+      (g.followUps ?? [])
+        .filter((h) => h.outcome === "Contacted")
+        .map((h) => h.completedAt),
+    ),
+  ]
+    .filter(Boolean)
+    .sort()
+    .at(-1);
   return (
     <>
+      {returnTo && <Link href={returnTo}>Back to list</Link>}
       <div className="profile-head panel">
         <div>
           <h2>{label(p)}</h2>
@@ -92,6 +110,9 @@ export default function Profile({
         <div>
           <strong>{p.centre || "Centre not recorded"}</strong>
           <small>
+            Preferred contact: {p.preferredContactMethod || "Not recorded"}
+          </small>
+          <small>
             {p.preferredLanguage ||
               names(p).languages.join(", ") ||
               "Language not recorded"}
@@ -105,6 +126,10 @@ export default function Profile({
         <div>
           <small>Assigned staff</small>
           <strong>{p.assigned?.name ?? "Unassigned"}</strong>
+          <small>
+            Last successful contact:{" "}
+            {successfulContact ? day(successfulContact) : "Not recorded"}
+          </small>
           <small>{p.primaryCondition || names(p).conditions.join(", ")}</small>
         </div>
         {write && (
@@ -123,10 +148,7 @@ export default function Profile({
               Set reminder
             </button>
             {p.kind === "Member" && (
-              <button
-                className="secondary"
-                onClick={() => setCheckIn(true)}
-              >
+              <button className="secondary" onClick={() => setCheckIn(true)}>
                 Record check-in
               </button>
             )}
@@ -166,6 +188,8 @@ export default function Profile({
               {next.title}
               <small>{day(alertDue(next))}</small>
             </Link>
+          ) : lastContact && p.status === "Active" ? (
+            `Next monthly check-in: ${checkInDueDate(lastContact)}`
           ) : (
             "No pending action"
           )}
@@ -204,6 +228,7 @@ export default function Profile({
           "Care Relationships",
           "Grants & Referrals",
           "Follow-up History",
+          "Case activity",
           "Notes",
           "Health",
           "Interests",
@@ -221,6 +246,26 @@ export default function Profile({
           </button>
         ))}
       </div>
+      {tab === "Case activity" && (
+        <section className="panel" aria-label="Case activity">
+          <h3>Case activity</h3>
+          {d.caseHistory?.length ? (
+            <ol className="timeline">
+              {d.caseHistory.map((event) => (
+                <li key={event.id}>
+                  <strong>{event.action}</strong>
+                  <small>
+                    {day(event.date)} · {event.staff}
+                  </small>
+                  {event.detail && <p className="preserve">{event.detail}</p>}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>No case activity recorded yet.</p>
+          )}
+        </section>
+      )}
       <section className="panel">
         {tab === "Surveys & Outcomes" && p.kind === "Member" && (
           <Surveys
