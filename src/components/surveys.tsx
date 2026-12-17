@@ -4,7 +4,11 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useResource } from "./use-resource";
 import { useWorkspaceCache } from "./workspace-cache";
-import { ImportDraftControls, SavedViews, useWorkspacePreference } from "./workspace-preferences";
+import {
+  ImportDraftControls,
+  SavedViews,
+  useWorkspacePreference,
+} from "./workspace-preferences";
 import { request, useFilters } from "./common";
 import { apiFetch } from "@/lib/client-http";
 import type { BadgeTone } from "@/lib/domain";
@@ -88,6 +92,7 @@ export default function Surveys({
   const [f, setF] = useFilters(),
     [selected, setSelected] = useState(""),
     [notice, setNotice] = useState(""),
+    [showReviewFilters, setShowReviewFilters] = useState(false),
     [exporting, setExporting] = useState(false);
   const cache = useWorkspaceCache();
   const mode = personId
@@ -167,15 +172,6 @@ export default function Surveys({
     <div className="survey-workspace">
       {!personId && (
         <>
-          <div className="section-head">
-            <div>
-              <h2>Surveys &amp; Outcomes</h2>
-              <p>
-                Import responses, verify identities and follow caregiver
-                outcomes.
-              </p>
-            </div>
-          </div>
           <nav className="tabs" aria-label="Survey sections">
             {[
               ["overview", "Overview"],
@@ -200,30 +196,83 @@ export default function Surveys({
           </nav>
         </>
       )}
-      <div className="survey-method">
-        P3H WHOQOL Survey Score (0–100). Six-item ZBI Survey (0–24). The
-        existing ZBI Assessment (0–88) is separate. Scores use two decimal
-        places.{" "}
-        <details>
-          <summary>Scoring and missing answers</summary>
-          <p>
-            {SURVEY_POLICY} Overall averages the four domains equally.
-            Social Relations uses Q20 and Q22. Q21 is kept with the source
-            answers and excluded from scoring. Scores and changes are
-            descriptive, with no clinical categories or claim of programme
-            impact.
-          </p>
-        </details>
-      </div>
-      {!personId && !["import", "history", "mapping"].includes(mode) && (
-        <SavedViews scope="surveys" filters={f} apply={setF} />
-      )}
-      {!personId && mode === "review" && (
-        <div className="actions" aria-label="Survey review queue">
-          <button className="secondary" onClick={() => setF({ ...f, match: "", quality: "", page: "1" })}>All review items</button>
-          <button className="secondary" onClick={() => setF({ ...f, match: "Unmatched", quality: "", page: "1" })}>Unmatched surveys</button>
-          <button className="secondary" onClick={() => setF({ ...f, match: "", quality: "birth-date", page: "1" })}>Birth dates to verify</button>
+      {!["mapping", "review"].includes(mode) && (
+        <div className="survey-method">
+          P3H WHOQOL Survey Score (0–100). Six-item ZBI Survey (0–24). The
+          existing ZBI Assessment (0–88) is separate. Scores use two decimal
+          places.{" "}
+          <details>
+            <summary>Scoring and missing answers</summary>
+            <p>
+              {SURVEY_POLICY} Overall averages the four domains equally. Social
+              Relations uses Q20 and Q22. Q21 is kept with the source answers
+              and excluded from scoring. Scores and changes are descriptive,
+              with no clinical categories or claim of programme impact.
+            </p>
+          </details>
         </div>
+      )}
+      {!personId &&
+        !["import", "history", "mapping", "review"].includes(mode) && (
+          <SavedViews scope="surveys" filters={f} apply={setF} />
+        )}
+      {!personId && mode === "review" && (
+        <section
+          className="panel survey-review-head"
+          aria-label="Survey review queue"
+        >
+          <div className="section-head">
+            <div>
+              <h2>Review surveys</h2>
+              <p>
+                Check the submitted details against a caregiver’s Member ID
+                before linking.
+              </p>
+            </div>
+            {write && (
+              <button
+                className="secondary"
+                onClick={() =>
+                  setF({ view: "mapping", centre: f.centre || "" })
+                }
+              >
+                Name mapping tools
+              </button>
+            )}
+          </div>
+          <div
+            className="actions survey-queue-filters"
+            aria-label="Review categories"
+          >
+            {[
+              { label: "All review items", match: "", quality: "" },
+              { label: "Unmatched surveys", match: "Unmatched", quality: "" },
+              {
+                label: "Birth dates to verify",
+                match: "",
+                quality: "birth-date",
+              },
+              {
+                label: "Ambiguous identities",
+                match: "Ambiguous",
+                quality: "",
+              },
+            ].map(({ label, match, quality }) => {
+              const active =
+                (f.match || "") === match && (f.quality || "") === quality;
+              return (
+                <button
+                  key={label}
+                  className={active ? "selected" : "secondary"}
+                  aria-pressed={active}
+                  onClick={() => setF({ ...f, match, quality, page: "1" })}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
       {!personId && !["import", "history", "mapping"].includes(mode) && (
         <form
@@ -248,66 +297,100 @@ export default function Surveys({
               placeholder="All permitted centres"
             />
           </label>
-          <label>
-            Survey language
-            <select
-              value={f.language || ""}
-              onChange={(e) => change("language", e.target.value)}
-            >
-              <option value="">All</option>
-              {languageOptions.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Survey phase
-            <select
-              value={f.phase || ""}
-              onChange={(e) => change("phase", e.target.value)}
-            >
-              <option value="">All</option>
-              {["Baseline", "Annual", "Needs Review"].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Matching status
-            <select
-              value={f.match || ""}
-              onChange={(e) => change("match", e.target.value)}
-            >
-              <option value="">All</option>
-              <option>Linked</option>
-              <option>Unmatched</option>
-              <option>Ambiguous</option>
-            </select>
-          </label>
-          <label>
-            From date
-            <input
-              type="date"
-              value={f.from || ""}
-              onChange={(e) => change("from", e.target.value)}
-            />
-          </label>
-          <label>
-            To date
-            <input
-              type="date"
-              value={f.to || ""}
-              onChange={(e) => change("to", e.target.value)}
-            />
-          </label>
-          <button
-            className="secondary"
-            type="button"
-            onClick={() => setF({ view: mode })}
+          {mode === "review" && (
+            <div className="actions survey-filter-actions">
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={showReviewFilters}
+                aria-controls="survey-review-advanced"
+                onClick={() => setShowReviewFilters(!showReviewFilters)}
+              >
+                {showReviewFilters ? "Hide extra filters" : "More filters"}
+                {["language", "phase", "from", "to"].some((key) => f[key])
+                  ? " (active)"
+                  : ""}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setF({ view: mode })}
+              >
+                Reset survey filters
+              </button>
+            </div>
+          )}
+          <div
+            id="survey-review-advanced"
+            className="survey-advanced-filters"
+            hidden={mode === "review" && !showReviewFilters}
           >
-            Reset survey filters
-          </button>
+            <label>
+              Survey language
+              <select
+                value={f.language || ""}
+                onChange={(e) => change("language", e.target.value)}
+              >
+                <option value="">All</option>
+                {languageOptions.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Survey phase
+              <select
+                value={f.phase || ""}
+                onChange={(e) => change("phase", e.target.value)}
+              >
+                <option value="">All</option>
+                {["Baseline", "Annual", "Needs Review"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Matching status
+              <select
+                value={f.match || ""}
+                onChange={(e) => change("match", e.target.value)}
+              >
+                <option value="">All</option>
+                <option>Linked</option>
+                <option>Unmatched</option>
+                <option>Ambiguous</option>
+              </select>
+            </label>
+            <label>
+              From date
+              <input
+                type="date"
+                value={f.from || ""}
+                onChange={(e) => change("from", e.target.value)}
+              />
+            </label>
+            <label>
+              To date
+              <input
+                type="date"
+                value={f.to || ""}
+                onChange={(e) => change("to", e.target.value)}
+              />
+            </label>
+            {mode !== "review" && (
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => setF({ view: mode })}
+              >
+                Reset survey filters
+              </button>
+            )}
+          </div>
         </form>
+      )}
+      {!personId && mode === "review" && showReviewFilters && (
+        <SavedViews scope="surveys" filters={f} apply={setF} />
       )}
       {notice && <p role="status">{notice}</p>}
       {resource.error && (
@@ -328,6 +411,10 @@ export default function Surveys({
         />
       ) : mode === "mapping" ? (
         <SurveyMapping
+          initialCentre={f.centre || ""}
+          onReview={(centre) =>
+            setF({ view: "review", match: "Unmatched", centre })
+          }
           onSaved={(message) => {
             setNotice(message);
             refreshed();
@@ -428,13 +515,13 @@ export default function Surveys({
                     }))}
                   />
                   <p className="muted">
-                    Manual ZBI assessments recorded on caregiver profiles
-                    (full ZBI, 0–88 scale):{" "}
+                    Manual ZBI assessments recorded on caregiver profiles (full
+                    ZBI, 0–88 scale):{" "}
                     {data.manualZbiCaregivers === 1
                       ? "1 caregiver"
                       : `${data.manualZbiCaregivers} caregivers`}
-                    . These are separate from the six-item survey ZBI above
-                    and are not included in its average.
+                    . These are separate from the six-item survey ZBI above and
+                    are not included in its average.
                   </p>
                 </section>
                 <section className="panel">
@@ -528,14 +615,6 @@ export default function Surveys({
                     </div>
                   )}
                 </div>
-                {mode === "review" && (
-                  <p>
-                    These eligible responses are securely stored. Names and
-                    nicknames only suggest candidates. Each survey needs a
-                    staff-confirmed identity before it appears in a caregiver’s
-                    history.
-                  </p>
-                )}
                 {personId && data.rows.length > 0 && (
                   <SurveyTrend rows={data.rows} />
                 )}
@@ -544,7 +623,7 @@ export default function Surveys({
                     "Submitted name / Member ID",
                     "Survey date",
                     "Phase / language",
-                    ...labels,
+                    ...(mode === "review" ? ["Centre"] : labels),
                     "Data quality",
                     "Actions",
                   ]}
@@ -573,7 +652,9 @@ export default function Surveys({
                         {dateLabel(r.surveyDate)}
                       </span>,
                       `${r.phase} / ${r.language}`,
-                      ...scoreColumns.map((k) => displayScore(r[k])),
+                      ...(mode === "review"
+                        ? [r.centre]
+                        : scoreColumns.map((k) => displayScore(r[k]))),
                       <Badge key="quality">
                         {Array.isArray(r.warnings) && r.warnings.length
                           ? `${r.warnings.length} warnings`
@@ -581,7 +662,9 @@ export default function Surveys({
                       </Badge>,
                       <div className="row-actions" key="open">
                         <button
-                          className="secondary"
+                          className={
+                            mode === "review" && write ? undefined : "secondary"
+                          }
                           onClick={() => setSelected(r.id)}
                         >
                           {write && !r.personId
@@ -982,17 +1065,25 @@ const fileToBase64 = async (file: File) => {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 };
-function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
-  const [centre, setCentre] = useState(""),
-    [file, setFile] = useState<{ name: string; content: string } | null>(
-      null,
-    ),
+function SurveyMapping({
+  initialCentre,
+  onReview,
+  onSaved,
+}: {
+  initialCentre: string;
+  onReview: (centre: string) => void;
+  onSaved: (message: string) => void;
+}) {
+  const [centre, setCentre] = useState(initialCentre),
+    [file, setFile] = useState<{ name: string; content: string } | null>(null),
     [preview, setPreview] = useState<MappingPreview | null>(null),
     [result, setResult] = useState<MappingConfirm | null>(null),
     [busy, setBusy] = useState(false),
     [downloading, setDownloading] = useState(false),
     [error, setError] = useState("");
   const [previewPage, setPreviewPage] = useState(1);
+  const [previewFilter, setPreviewFilter] = useState("all");
+  const [previewSize, setPreviewSize] = useState(20);
   const choices =
     useResource<Listing>("surveys", "/api/surveys?view=options").data
       ?.centres || [];
@@ -1000,24 +1091,30 @@ function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
     "surveys",
     `/api/surveys?view=mapping-stats&centre=${encodeURIComponent(centre)}`,
     0,
-    Boolean(centre.trim()),
+    true,
   );
   const execute = async (action: "mapping-preview" | "mapping-confirm") => {
     if (!file) return;
     setBusy(true);
     setError("");
     try {
-      const body = { action, centre, filename: file.name, content: file.content };
+      const body = {
+        action,
+        centre,
+        filename: file.name,
+        content: file.content,
+      };
       if (action === "mapping-preview") {
         const data = (await request("/api/surveys", body)) as MappingPreview;
         setPreview(data);
         setResult(null);
         setPreviewPage(1);
+        setPreviewFilter("all");
       } else {
         const data = (await request("/api/surveys", body)) as MappingConfirm;
         setResult(data);
         setPreview(null);
-        setFile(null);
+        if (!data.error) setFile(null);
         stats.reload();
         onSaved(
           `Mapping sheet saved. ${data.saved} verified mappings added for ${centre}${data.error ? ` — stopped early: ${data.error}` : ""}.`,
@@ -1029,141 +1126,204 @@ function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
       setBusy(false);
     }
   };
+  const rows =
+    preview?.rows.filter((row) => {
+      if (previewFilter === "issues")
+        return ["conflict", "unknown", "invalid"].includes(row.status);
+      return previewFilter === "all" || row.status === previewFilter;
+    }) ?? [];
   return (
-    <section className="panel">
-      <h3>Map survey names to members</h3>
-      <p>
-        Upload a sheet with one row per spelling of a caregiver’s name or
-        initials, plus their Member ID. Matching survey rows link
-        automatically on the next import. Misspellings and nicknames with no
-        mapping still go to Needs Review, where staff pick the member — and
-        saving that as an alias means it links automatically next time.
-      </p>
-      <p>
-        <button
-          type="button"
-          className="secondary"
-          disabled={downloading}
-          onClick={async () => {
-            setDownloading(true);
-            setError("");
-            try {
-              const response = await apiFetch("/api/surveys/mapping-template");
-              if (!response.ok)
-                throw new Error((await response.json()).error);
-              const url = URL.createObjectURL(await response.blob()),
-                link = document.createElement("a");
-              link.href = url;
-              link.download = "survey-name-mapping-template.xlsx";
-              link.click();
-              URL.revokeObjectURL(url);
-            } catch (e) {
-              setError(
-                e instanceof Error
-                  ? e.message
-                  : "Cannot download the template.",
-              );
-            } finally {
-              setDownloading(false);
-            }
-          }}
-        >
-          {downloading
-            ? "Downloading template..."
-            : "Download the mapping template (.xlsx)"}
-        </button>
-      </p>
-      <label>
-        Mapping centre
-        <input
-          aria-label="Mapping centre"
-          list="mapping-centre-options"
-          required
-          value={centre}
-          disabled={busy}
-          onChange={(e) => {
-            setCentre(e.target.value);
-            setPreview(null);
-            setResult(null);
-          }}
-        />
-      </label>
-      <datalist id="mapping-centre-options">
-        {choices.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
-      {centre.trim() && !stats.busy && stats.data && (
-        <p role="status">
-          {stats.data.verified} verified name mappings in {centre}.
-        </p>
-      )}
-      <label>
-        Mapping sheet (.xlsx)
-        <input
-          aria-label="Mapping sheet"
-          type="file"
-          accept=".xlsx"
-          disabled={busy}
-          onChange={async (e) => {
-            setError("");
-            setPreview(null);
-            setResult(null);
-            try {
-              const selected = e.target.files?.[0];
-              if (!selected) {
-                setFile(null);
-                return;
-              }
-              if (
-                !selected.name.toLowerCase().endsWith(".xlsx") ||
-                selected.size > 10 * 1024 * 1024
-              )
-                throw new Error("Select an .xlsx workbook under 10 MB.");
-              setFile({
-                name: selected.name,
-                content: await fileToBase64(selected),
-              });
-            } catch (err) {
-              setFile(null);
-              setError(
-                err instanceof Error ? err.message : "Cannot read workbook.",
-              );
-            }
-          }}
-        />
-      </label>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      <div className="actions">
-        <button
-          disabled={busy || !file || !centre.trim()}
-          onClick={() => void execute("mapping-preview")}
-        >
-          {busy ? "Processing mapping sheet..." : "Preview mapping sheet"}
-        </button>
-        {preview && (
-          <button
-            disabled={busy || preview.summary.new === 0}
-            onClick={() => void execute("mapping-confirm")}
-          >
-            Confirm — save {preview.summary.new} verified mappings
-          </button>
+    <section
+      className="survey-mapping-workspace"
+      aria-label="Survey name mapping"
+    >
+      <div className="section-head survey-review-head">
+        <div>
+          <h2>Survey name mapping</h2>
+          <p>
+            Connect survey names and initials to verified caregiver Member IDs.
+          </p>
+        </div>
+        {!stats.busy && stats.data && (
+          <Badge tone="info">
+            {stats.data.verified} verified mappings{" "}
+            {centre ? `in ${centre}` : "in your centres"}
+          </Badge>
         )}
       </div>
-      {preview && (
-        <>
-          <h4>Mapping preview</h4>
-          <p role="status">
-            New {preview.summary.new}; already saved {preview.summary.already};
-            conflicts {preview.summary.conflict}; unknown members{" "}
-            {preview.summary.unknown}; invalid {preview.summary.invalid}.
-            Only new rows are saved. Conflicts, unknown members and invalid
-            rows are left out — correct them in the sheet and upload again.
+      <div className="survey-mapping-paths">
+        <section className="panel survey-mapping-card">
+          <h3>Match an existing survey</h3>
+          <p>
+            Open an unmatched response, compare the caregiver’s details, and
+            confirm their Member ID. You can save the submitted name for future
+            imports.
           </p>
+          <button onClick={() => onReview(centre.trim())}>
+            Review unmatched surveys
+          </button>
+        </section>
+        <section className="panel survey-mapping-card survey-mapping-bulk">
+          <h3>Upload an Excel mapping sheet</h3>
+          <p>
+            Use one row per spelling or set of initials. Enter the Member ID
+            exactly as it appears in P3H.
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            disabled={downloading}
+            onClick={async () => {
+              setDownloading(true);
+              setError("");
+              try {
+                const response = await apiFetch(
+                  "/api/surveys/mapping-template",
+                );
+                if (!response.ok)
+                  throw new Error((await response.json()).error);
+                const url = URL.createObjectURL(await response.blob()),
+                  link = document.createElement("a");
+                link.href = url;
+                link.download = "survey-name-mapping-template.xlsx";
+                link.click();
+                URL.revokeObjectURL(url);
+              } catch (e) {
+                setError(
+                  e instanceof Error
+                    ? e.message
+                    : "Cannot download the template.",
+                );
+              } finally {
+                setDownloading(false);
+              }
+            }}
+          >
+            {downloading
+              ? "Downloading template..."
+              : "Download the mapping template (.xlsx)"}
+          </button>
+          <div className="survey-mapping-upload">
+            <label>
+              Mapping centre
+              <input
+                aria-label="Mapping centre"
+                list="mapping-centre-options"
+                required
+                value={centre}
+                disabled={busy}
+                onChange={(e) => {
+                  setCentre(e.target.value);
+                  setPreview(null);
+                  setResult(null);
+                }}
+              />
+            </label>
+            <datalist id="mapping-centre-options">
+              {choices.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+            <label>
+              Mapping sheet (.xlsx)
+              <input
+                aria-label="Mapping sheet"
+                type="file"
+                accept=".xlsx"
+                disabled={busy}
+                onChange={async (e) => {
+                  setError("");
+                  setPreview(null);
+                  setResult(null);
+                  const selected = e.currentTarget.files?.[0];
+                  e.currentTarget.value = "";
+                  setFile(null);
+                  if (!selected) return;
+                  setBusy(true);
+                  try {
+                    if (
+                      !selected.name.toLowerCase().endsWith(".xlsx") ||
+                      selected.size > 10 * 1024 * 1024
+                    )
+                      throw new Error("Select an .xlsx workbook under 10 MB.");
+                    setFile({
+                      name: selected.name,
+                      content: await fileToBase64(selected),
+                    });
+                  } catch (err) {
+                    setFile(null);
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Cannot read workbook.",
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+            </label>
+          </div>
+          {file && (
+            <p className="survey-selected-file" role="status">
+              Selected file <strong>{file.name}</strong>
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="actions">
+            <button
+              disabled={busy || !file || !centre.trim()}
+              onClick={() => void execute("mapping-preview")}
+            >
+              {busy ? "Processing mapping sheet..." : "Preview mapping sheet"}
+            </button>
+          </div>
+        </section>
+      </div>
+      {preview && (
+        <section
+          className="panel survey-mapping-preview"
+          aria-label="Mapping preview"
+        >
+          <h3>Mapping preview</h3>
+          <p role="status">
+            Review the rows ready to save. Use the sheet row number to correct
+            any issues in Excel.
+          </p>
+          <div
+            className="actions survey-queue-filters"
+            aria-label="Mapping preview filters"
+          >
+            {[
+              ["all", "All rows", preview.rows.length],
+              ["new", "Ready to save", preview.summary.new],
+              [
+                "issues",
+                "Needs correction",
+                preview.summary.conflict +
+                  preview.summary.unknown +
+                  preview.summary.invalid,
+              ],
+              ["already", "Already saved", preview.summary.already],
+            ].map(([value, title, count]) => (
+              <button
+                key={value}
+                type="button"
+                className={previewFilter === value ? "selected" : "secondary"}
+                aria-pressed={previewFilter === value}
+                onClick={() => {
+                  setPreviewFilter(String(value));
+                  setPreviewPage(1);
+                }}
+              >
+                {title} ({count})
+              </button>
+            ))}
+          </div>
           <Table
             headers={[
               "Sheet row",
@@ -1173,8 +1333,8 @@ function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
               "Status",
               "Reason",
             ]}
-            rows={preview.rows
-              .slice((previewPage - 1) * 20, previewPage * 20)
+            rows={rows
+              .slice((previewPage - 1) * previewSize, previewPage * previewSize)
               .map((r) => ({
                 id: `${r.rowNumber}-${r.normalized}`,
                 cells: [
@@ -1207,20 +1367,32 @@ function SurveyMapping({ onSaved }: { onSaved: (message: string) => void }) {
               onSort: () => {},
               sortableColumns: [],
               page: previewPage,
-              size: 20,
-              total: preview.rows.length,
+              size: previewSize,
+              total: rows.length,
               onPage: setPreviewPage,
-              onSize: () => {},
+              onSize: (size) => {
+                setPreviewSize(size);
+                setPreviewPage(1);
+              },
             }}
           />
-        </>
+          <div className="actions survey-mapping-confirm">
+            <button
+              disabled={busy || preview.summary.new === 0}
+              onClick={() => void execute("mapping-confirm")}
+            >
+              {busy
+                ? "Saving mappings..."
+                : `Confirm and save ${preview.summary.new} verified mappings`}
+            </button>
+          </div>
+        </section>
       )}
       {result && (
         <p role="status">
           Saved {result.saved} verified mappings. Already saved{" "}
-          {result.summary.already}; conflicts {result.summary.conflict};
-          unknown members {result.summary.unknown}; invalid{" "}
-          {result.summary.invalid}.
+          {result.summary.already}; conflicts {result.summary.conflict}; unknown
+          members {result.summary.unknown}; invalid {result.summary.invalid}.
           {result.error ? ` Stopped early: ${result.error}` : ""}
         </p>
       )}
@@ -1334,8 +1506,10 @@ function SurveyDetailForm({
       });
       onSaved(
         action === "link" && result?.savedAlias
-          ? "Survey linked. The submitted initials were saved as a verified alias, so future surveys with the same initials will link automatically."
-          : undefined,
+          ? "Survey linked and name mapping saved for future imports."
+          : action === "link"
+            ? "Survey linked to the confirmed caregiver."
+            : undefined,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Cannot save survey.");
@@ -1344,45 +1518,51 @@ function SurveyDetailForm({
     }
   };
   const effective = scoreSurvey(r.answers as Record<string, unknown>);
+  const reviewingIdentity = write && !r.personId;
   return (
     <div className="survey-detail">
-      <h3>{r.cleanedName || "Name not supplied"}</h3>
-      <p>
-        Original submission: {r.submittedName}
-        <br />
-        Birth date submitted: {r.dobText || "Not supplied"}
-        <br />
-        Survey date: {dateLabel(r.surveyDate)}
-        <br />
-        Recorded phase: {r.phaseText || "Missing"}
-        <br />
-        Centre: {r.centre} / Export: {r.language}
-      </p>
-      <p>
-        {r.personId
-          ? `Linked to ${r.person?.name} (${r.confirmedMemberId})`
-          : "Unmatched — not shown in any caregiver history"}
-      </p>
+      <section
+        className="survey-submission"
+        aria-label="Submitted survey details"
+      >
+        <div className="section-head">
+          <h3>{r.cleanedName || "Name not supplied"}</h3>
+          <Badge tone={r.personId ? "success" : "warning"}>
+            {r.personId ? `Linked to ${r.confirmedMemberId}` : r.matchStatus}
+          </Badge>
+        </div>
+        <dl>
+          <div>
+            <dt>Submitted name</dt>
+            <dd>{r.submittedName || "Not supplied"}</dd>
+          </div>
+          <div>
+            <dt>Birth date submitted</dt>
+            <dd>{r.dobText || "Not supplied"}</dd>
+          </div>
+          <div>
+            <dt>Centre</dt>
+            <dd>{r.centre}</dd>
+          </div>
+          <div>
+            <dt>Survey date</dt>
+            <dd>{dateLabel(r.surveyDate)}</dd>
+          </div>
+        </dl>
+      </section>
       {Array.isArray(r.warnings) && r.warnings.length > 0 && (
-        <div className="notice">
-          <strong>Data quality</strong>
+        <details className="notice" open={!reviewingIdentity}>
+          <summary>Data quality ({r.warnings.length})</summary>
           <ul>
             {r.warnings.map((w, i) => (
               <li key={i}>{String(w)}</li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
-      <Table
-        headers={["Metric", "Score"]}
-        rows={scoreColumns.map((k, i) => ({
-          id: k,
-          cells: [labels[i], displayScore(r[k])],
-        }))}
-      />
-      {write && !r.personId && (
-        <section>
-          <h3>Confirm caregiver identity</h3>
+      {reviewingIdentity && (
+        <section className="survey-match">
+          <h3>Find the caregiver</h3>
           <label>
             Find caregiver
             <input
@@ -1392,62 +1572,77 @@ function SurveyDetailForm({
                 setSearch(e.target.value);
                 setCandidate(null);
                 setConfirmed(false);
+                setSaveAlias(false);
               }}
-              placeholder="Member ID, name, alias, contact number or birth date"
+              placeholder="Search by Member ID, name, phone or birth date"
             />
           </label>
           <p>
-            Search is limited to authorised caregivers in {r.centre}. A name,
-            alias or birth date is evidence for review, not automatic proof of
-            identity.
+            Start with the Member ID if you have it. Results are limited to{" "}
+            {r.centre}.
           </p>
+          {(candidates.busy || search !== debounced) && !candidates.error && (
+            <p role="status">Finding caregivers...</p>
+          )}
           {candidates.error && <p role="alert">{candidates.error}</p>}
-          {!candidates.busy &&
-            search === debounced &&
-            candidates.data?.rows?.map((p) => (
-              <label key={p.id} className="survey-candidate">
-                <input
-                  type="radio"
-                  name="survey-candidate"
-                  checked={candidate?.id === p.id}
-                  onChange={() => {
-                    setCandidate(p);
-                    setConfirmed(false);
-                  }}
-                />
-                <span>
-                  <strong>
-                    {p.name} — {p.memberId}
-                  </strong>
-                  <br />
-                  {p.alias} / {p.centre} /{" "}
-                  {p.contactNumber || "No contact recorded"} /{" "}
-                  {p.dob ? dateLabel(p.dob) : "No birth date"}
-                  <br />
-                  {p.evidence.join(". ") ||
-                    "Search candidate — verify all identifiers"}
-                  {p.conflicts.length > 0 && (
-                    <strong className="error"> {p.conflicts.join(". ")}</strong>
-                  )}
-                </span>
-              </label>
-            ))}
-          {!candidates.busy &&
-            search === debounced &&
-            candidates.data?.rows?.length === 0 && (
-              <p>
-                No candidates found. Search a Member ID or another authorised
-                identifier.
-              </p>
-            )}
-          <p className="notice">
-            Confirm that this survey belongs to the selected caregiver.
-            Incorrect matching affects survey results and reports.
-          </p>
+          <fieldset className="survey-candidate-list">
+            <legend>Caregiver matches</legend>
+            {!candidates.busy &&
+              search === debounced &&
+              candidates.data?.rows?.map((p) => (
+                <label key={p.id} className="survey-candidate">
+                  <input
+                    type="radio"
+                    name="survey-candidate"
+                    checked={candidate?.id === p.id}
+                    onChange={() => {
+                      setCandidate(p);
+                      setConfirmed(false);
+                      setSaveAlias(false);
+                    }}
+                  />
+                  <span>
+                    <strong>{p.name || p.alias || "Caregiver"}</strong>
+                    <span className="survey-member-id">
+                      Member ID {p.memberId}
+                    </span>
+                    <small>
+                      Birth date {p.dob ? dateLabel(p.dob) : "not recorded"} ·{" "}
+                      {p.contactNumber || "No phone recorded"}
+                    </small>
+                    <small>
+                      {p.evidence.join(". ") ||
+                        "Check the Member ID and submitted details."}
+                    </small>
+                    {p.conflicts.length > 0 && (
+                      <strong className="error">
+                        {" "}
+                        {p.conflicts.join(". ")}
+                      </strong>
+                    )}
+                  </span>
+                </label>
+              ))}
+            {!candidates.busy &&
+              search === debounced &&
+              candidates.data?.rows?.length === 0 && (
+                <p>
+                  No candidates found. Search a Member ID or another authorised
+                  identifier.
+                </p>
+              )}
+          </fieldset>
+          {candidate && (
+            <p className="notice">
+              Selected Member ID <strong>{candidate.memberId}</strong>
+              {candidate.dob ? ` · Birth date ${dateLabel(candidate.dob)}` : ""}
+            </p>
+          )}
           <label className="checkbox-label">
             <input
               type="checkbox"
               checked={confirmed}
+              disabled={!candidate || busy}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             I verified this identity using the organisation’s approved process.
@@ -1456,21 +1651,21 @@ function SurveyDetailForm({
             <input
               type="checkbox"
               checked={saveAlias}
+              disabled={!candidate || !r.cleanedName || busy}
               onChange={(e) => setSaveAlias(e.target.checked)}
             />
-            Save these submitted initials/name as a verified alias for future
-            suggestions.
+            Save this name mapping for future imports
           </label>
         </section>
       )}
       {write && (
         <label>
-          Review notes / reason
+          Review notes
           <textarea
             aria-label="Survey review notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Required for links, corrections and unlinking"
+            placeholder="Record how you verified this match or why it needs review"
           />
         </label>
       )}
@@ -1496,6 +1691,19 @@ function SurveyDetailForm({
           </button>
         </div>
       )}
+      <details className="survey-response-scores" open={!reviewingIdentity}>
+        <summary>Survey scores and submission details</summary>
+        <p>
+          {r.language} · {r.phaseText || "Phase not supplied"}
+        </p>
+        <Table
+          headers={["Metric", "Score"]}
+          rows={scoreColumns.map((k, i) => ({
+            id: k,
+            cells: [labels[i], displayScore(r[k])],
+          }))}
+        />
+      </details>
       {manager && r.personId && (
         <>
           <label className="checkbox-label">

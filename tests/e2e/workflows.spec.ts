@@ -2532,7 +2532,7 @@ test("survey upload, manual identity, corrections, profile history, exports and 
     );
   await dialog.getByLabel("I verified this identity", { exact: false }).check();
   await dialog
-    .getByLabel("Save these submitted initials/name", { exact: false })
+    .getByLabel("Save this name mapping for future imports", { exact: true })
     .check();
   await dialog
     .getByRole("button", { name: "Confirm & Link Survey", exact: true })
