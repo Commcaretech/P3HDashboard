@@ -4,6 +4,7 @@ import {
   timingSafeEqual,
   createHash,
 } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import { db } from "./db";
 import { can } from "./domain";
@@ -25,17 +26,20 @@ export const normalizeIdentifier = (identifier: string) =>
 // Staff sign in with the email address on their account, or their username.
 // An identifier containing "@" is tried as an email first, then as a
 // username; anything else is tried as a username first, then as an email.
-export async function findUserByIdentifier(identifier: string) {
+export async function findUserByIdentifier(
+  identifier: string,
+  client: Prisma.TransactionClient = db,
+) {
   const id = normalizeIdentifier(identifier);
   if (!id) return null;
   if (id.includes("@"))
     return (
-      (await db.user.findUnique({ where: { email: id } })) ??
-      (await db.user.findUnique({ where: { username: id } }))
+      (await client.user.findUnique({ where: { email: id } })) ??
+      (await client.user.findUnique({ where: { username: id } }))
     );
   return (
-    (await db.user.findUnique({ where: { username: id } })) ??
-    (await db.user.findUnique({ where: { email: id } }))
+    (await client.user.findUnique({ where: { username: id } })) ??
+    (await client.user.findUnique({ where: { email: id } }))
   );
 }
 export async function attemptLogin(identifier: string, password: string) {

@@ -75,12 +75,13 @@ test(
       assert.equal(exitCode, 0);
 
       const requests = [];
+      const password = randomBytes(24).toString("base64url");
       page.on("request", (request) => requests.push(request.url()));
       await page.getByLabel("Your name").fill("Fictional Administrator");
       await page.getByLabel("Username", { exact: true }).fill("fake-admin");
       await page
         .getByLabel("Password", { exact: true })
-        .fill(randomBytes(24).toString("base64url"));
+        .fill(password);
       await page.getByRole("button", { name: "Create administrator" }).click();
       await page
         .getByRole("heading", { name: "P3H Dashboard", exact: true })
@@ -118,6 +119,26 @@ test(
       await staffTags.getByText("Staff tag mapping saved.").waitFor();
       await page.getByRole("button", { name: "Create backup" }).click();
       await page.getByText("Verified backup created.").waitFor();
+      const recovery = page.getByRole("region", { name: "Password recovery" });
+      await recovery.getByLabel("Current password for recovery").fill(password);
+      await recovery.getByRole("button", { name: "Create recovery code" }).click();
+      const codeInput = recovery.getByLabel("One-time recovery code");
+      await codeInput.waitFor();
+      const code = await codeInput.inputValue();
+      assert.equal(code.length, 32);
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByRole("button", { name: "Forgot password?" }).click();
+      const newPassword = randomBytes(24).toString("base64url");
+      await page.getByLabel("Email or username", { exact: true }).fill("fake-admin");
+      await page.getByLabel("Recovery code", { exact: true }).fill(code);
+      await page.getByLabel("New password", { exact: true }).fill(newPassword);
+      await page.getByLabel("Confirm new password", { exact: true }).fill(newPassword);
+      await page.getByRole("button", { name: "Reset password", exact: true }).click();
+      await page.getByText("Password reset.", { exact: false }).waitFor();
+      await page.getByLabel("Email or username", { exact: true }).fill("fake-admin");
+      await page.getByLabel("Password", { exact: true }).fill(newPassword);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByRole("heading", { name: "P3H Dashboard", exact: true }).waitFor();
       assert.ok(requests.length > 0);
       assert.ok(requests.every((url) => url.startsWith(origin + "/")));
 

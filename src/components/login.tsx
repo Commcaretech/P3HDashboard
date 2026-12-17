@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { request } from "./common";
+import { ResetPasswordForm } from "./password-recovery";
 export default function Login({
   setup,
   setupRequiresToken = false,
@@ -16,10 +17,24 @@ export default function Login({
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [recover, setRecover] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(false);
+  if (desktop && !setup && recover)
+    return (
+      <main className="login">
+        <div className="login-brand">P3H</div>
+        <h1>Reset your password</h1>
+        <ResetPasswordForm
+          onCancel={() => setRecover(false)}
+          onReset={() => { setPasswordReset(true); setRecover(false); }}
+        />
+      </main>
+    );
   return (
     <main className="login">
       <div className="login-brand">P3H</div>
       <h1>{setup ? "Set up your workspace" : "Welcome back"}</h1>
+      {passwordReset && <p role="status">Password reset. Sign in with your new password, then create a fresh recovery code in Settings.</p>}
       <p>
         {setup
           ? "Create the first administrator account."
@@ -107,6 +122,12 @@ export default function Login({
           {busy ? "Please wait…" : setup ? "Create administrator" : "Sign in"}
         </button>
       </form>
+      {desktop && !setup && (
+        <button type="button" className="secondary" disabled={busy}
+          onClick={() => { setError(""); setPasswordReset(false); setRecover(true); }}>
+          Forgot password?
+        </button>
+      )}
       <p className="muted">
         {desktop ? "Local Edition" : hosted ? "Hosted staff workspace" : "Local staff workspace"}
       </p>

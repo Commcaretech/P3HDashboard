@@ -28,6 +28,7 @@ const {
   setDefaultPassword,
 } = await import("../src/lib/settings");
 after(() => db.$disconnect());
+const { createRecoveryCode, resetPasswordWithCode } = await import("../src/lib/password-recovery");
 const user = await db.user.create({
   data: {
     username: "changeme",
@@ -37,6 +38,29 @@ const user = await db.user.create({
     role: "Staff",
     passwordChangeRequired: true,
   },
+});
+
+test("offline recovery replaces older codes and consumes a valid code once", async () => {
+  const oldPassword = "original-recovery-test";
+  const newPassword = "updated-recovery-test";
+  const admin = await db.user.create({
+    data: { username: "offline-recovery", name: "Fictional Recovery Admin",
+      passwordHash: hashPassword(oldPassword), role: "Admin" },
+  });
+  await db.session.create({ data: {
+    id: "synthetic-recovery-session", userId: admin.id,
+    expiresAt: new Date(Date.now() + 60_000),
+  } });
+  await assert.rejects(createRecoveryCode(admin.id, "wrong"), /current personal password/);
+  const replaced = await createRecoveryCode(admin.id, oldPassword);
+  const code = await createRecoveryCode(admin.id, oldPassword);
+  await assert.rejects(resetPasswordWithCode(admin.username, replaced, newPassword, newPassword), /incorrect/);
+  await assert.rejects(resetPasswordWithCode(user.username, code, newPassword, newPassword), /incorrect/);
+  await assert.rejects(resetPasswordWithCode(admin.username, code, newPassword, "mismatch"), /match/);
+  await resetPasswordWithCode(admin.username, code, newPassword, newPassword);
+  assert.equal(await db.session.count({ where: { userId: admin.id } }), 0);
+  assert.equal((await attemptLogin(admin.username, newPassword)).id, admin.id);
+  await assert.rejects(resetPasswordWithCode(admin.username, code, oldPassword, oldPassword), /incorrect/);
 });
 
 test("default password is unset at first", async () => {

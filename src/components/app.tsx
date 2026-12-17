@@ -9,6 +9,7 @@ const NotificationSettings = dynamic(() => import("./notification-settings"), {
 import ChangePasswordForm from "./change-password";
 import DefaultPasswordSettings from "./default-password-settings";
 import StaffTagSettings from "./staff-tag-settings";
+import { RecoveryCodeSettings } from "./password-recovery";
 import MyWork from "./my-work";
 import GlobalSearch from "./global-search";
 const SearchPage = dynamic(() => import("./searchpage"), {
@@ -1158,6 +1159,7 @@ export default function DashboardApp({
                       </p>
                       <ChangePasswordForm onDone={authenticate} />
                     </section>
+                    {auth.desktop && <RecoveryCodeSettings />}
                     <h2>Staff accounts</h2>
                     <p>
                       Sessions last 8 hours. Admin manages accounts; Manager can

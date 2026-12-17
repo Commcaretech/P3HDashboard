@@ -34,6 +34,8 @@ Windows profiles have independent databases. Updates use the same local data dir
 
 ## Local data and recovery
 
+While signed in, open **Settings → Password recovery** and create a one-time code with your current password. Store the code somewhere you can reach while signed out. Use **Forgot password?** on the sign-in screen to enter the code and set a new password. Create a new code after using one or after changing your password. Another administrator in the same workspace can reset a staff account when no code is available.
+
 - Database: `%LOCALAPPDATA%\P3HDashboard\data\p3h.db`
 - Backups: `%LOCALAPPDATA%\P3HDashboard\backups`
 
